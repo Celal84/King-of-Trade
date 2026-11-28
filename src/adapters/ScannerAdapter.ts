@@ -14,11 +14,21 @@ const MAP: Record<string, string> = {
   'NG=F': 'NYMEX:NG1!', 'HG=F': 'COMEX:HG1!', 'ZW=F': 'CBOT:ZW1!', 'ZC=F': 'CBOT:ZC1!', 'KC=F': 'ICEUS:KC1!', 'CT=F': 'ICEUS:CT1!',
   'DX-Y.NYB': 'TVC:DXY', '^GSPC': 'SP:SPX', '^IXIC': 'NASDAQ:IXIC', '^GDAXI': 'XETR:DAX',
 }
-const ticker = (symbol: string) => (symbol.endsWith(BIST) ? `BIST:${symbol.slice(0, -BIST.length)}` : MAP[symbol])
+export const tickerOf = (symbol: string): string | undefined => (symbol.endsWith(BIST) ? `BIST:${symbol.slice(0, -BIST.length)}` : MAP[symbol])
 let pausedUntil = 0
+const ROOT = 'https://scanner.tradingview.com'
+type Cell = number | string | null
+
+/** Ham tarama sorgusu: `market` altındaki uçtan istenen sütunları döndürür (satır anahtarı kaynak sembolüdür, ör. BIST:THYAO). */
+export async function scanRows(market: 'global' | 'turkey', body: object, columns: string[]): Promise<Record<string, Cell[]>> {
+  const r = await fetch(`${ROOT}/${market}/scan`, { method: 'POST', body: JSON.stringify({ ...body, columns }), signal: AbortSignal.timeout(12_000) })
+  if (!r.ok) throw new Error(`HTTP ${r.status}`)
+  const j = (await r.json()) as { data?: { s: string; d: Cell[] }[] }
+  return Object.fromEntries((j.data ?? []).map((x) => [x.s, x.d]))
+}
 
 async function scan(symbols: string[]): Promise<Record<string, Quote>> {
-  const back = new Map(symbols.map((s) => [ticker(s), s]))
+  const back = new Map(symbols.map((s) => [tickerOf(s), s]))
   // Gövde düz metin gönderilir: tarayıcı ön kontrol (preflight) isteği yapmaz
   const r = await fetch(URL, {
     method: 'POST',
@@ -37,7 +47,7 @@ async function scan(symbols: string[]): Promise<Record<string, Quote>> {
 
 export const ScannerAdapter = {
   /** Bu sembol tarama kaynağından alınabilir mi (ve kaynak şu an duraklatılmamış mı)? */
-  supports: (symbol: string) => Date.now() >= pausedUntil && !!ticker(symbol),
+  supports: (symbol: string) => Date.now() >= pausedUntil && !!tickerOf(symbol),
   getQuotes: (symbols: string[]): Promise<Record<string, Quote>> => {
     const list = [...symbols].sort()
     return cached(`scan:${list.join(',')}`, TTL, () =>

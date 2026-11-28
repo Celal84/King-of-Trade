@@ -43,6 +43,27 @@ async function disclosures(q) {
   return pass(r, 300)
 }
 
+// Haber başlıkları: /news (genel, Türkçe) veya /news?symbol=BIST:THYAO
+async function news(q) {
+  const symbol = q.get('symbol') ?? ''
+  if (symbol && !/^[A-Z_]{2,12}:[A-Z0-9!.]{1,12}$/.test(symbol)) return new Response('Invalid query', { status: 400, headers: CORS })
+  const query = symbol ? `symbol=${encodeURIComponent(symbol)}` : 'category=stock&country=TR'
+  const r = await fetch(`https://news-headlines.tradingview.com/v2/headlines?client=web&lang=tr&${query}`, { headers: UA, cf: { cacheTtl: 300, cacheEverything: true } })
+  return pass(r, 300)
+}
+
+// Temettü ve sermaye artırımı geçmişi (İş Yatırım): /div?code=THYAO
+async function dividends(q) {
+  const code = q.get('code') ?? ''
+  if (!STOCK.test(code)) return new Response('Invalid query', { status: 400, headers: CORS })
+  const r = await fetch('https://www.isyatirim.com.tr/_layouts/15/IsYatirim.Website/StockInfo/CompanyInfoAjax.aspx/GetSermayeArttirimlari', {
+    method: 'POST',
+    headers: { ...UA, 'Content-Type': 'application/json; charset=UTF-8' },
+    body: JSON.stringify({ hisseKodu: code, hisseTanimKodu: '', yil: 0, zaman: 'HEPSI', endeksKodu: '09', sektorKodu: '' }),
+  })
+  return pass(r, 3600)
+}
+
 const json = (body, status = 200) => new Response(body, { status, headers: { ...CORS, 'Content-Type': 'application/json' } })
 
 async function store(request, env, kind, code) {
@@ -84,6 +105,8 @@ export default {
   async fetch(request, env) {
     if (request.method === 'OPTIONS') return new Response(null, { headers: CORS })
     const url = new URL(request.url)
+    if (url.pathname === '/news') return news(url.searchParams)
+    if (url.pathname === '/div') return dividends(url.searchParams)
     if (url.pathname === '/fin') return financials(url.searchParams)
     if (url.pathname === '/kap') return disclosures(url.searchParams)
     if (url.pathname === '/diag') return json(JSON.stringify(await diag(env)))

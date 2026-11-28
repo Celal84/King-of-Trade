@@ -65,7 +65,7 @@ export default function SymbolDetail({ symbol, onClose }: { symbol: string; onCl
       )}
       {groups.length > 0 && <div className="flex flex-wrap gap-1">{groups.map((g) => <span key={g} className="border border-line rounded px-1.5 py-0.5 text-[10px]">{g}</span>)}</div>}
       {note && <p className="text-yellow-300">📝 {note}</p>}
-      {stats.length > 0 && <button className="btn border border-line" onClick={() => set({ tab: 'fund' })}>Tüm temel veriler</button>}
+      {stats.length > 0 && <button className="btn border border-line" onClick={() => set({ tab: 'fund' })}>Analiz sekmesini aç</button>}
     </div>
   )
 }

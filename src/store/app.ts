@@ -4,7 +4,7 @@ import { persist } from 'zustand/middleware'
 import type { CandleKind, Ccy, Layout, Quote, Timeframe } from '../types'
 import { isKnown } from '../data/symbols'
 
-export type PanelTab = 'watch' | 'scan' | 'fund' | 'paper' | 'test'
+export type PanelTab = 'watch' | 'market' | 'scan' | 'fund' | 'paper' | 'test'
 /** symbols: sembol kodları ve `#Bölüm adı` biçiminde bölüm başlıkları, görüntülenme sırasıyla. */
 export interface WatchList { name: string; symbols: string[] }
 export const SECTION = '#'

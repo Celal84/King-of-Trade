@@ -26,11 +26,11 @@ const stepOf = (l: KLineData[]) => (l.length > 2 ? l[l.length - 1].timestamp - l
 // Otomatik: 15 dk ve altı günlük, gün içi haftalık, günlük aylık, haftalık ve üstü yıllık
 const autoKey = (dt: number) => KEYS[dt <= 15 * 60_000 ? 0 : dt < DAY ? 1 : dt < 7 * DAY ? 2 : 4]
 
-interface Bar { o: number; h: number; l: number; c: number }
+export interface Bar { o: number; h: number; l: number; c: number }
 type Levels = (number | undefined)[]
 
 /** Önceki dönemin açılış/yüksek/düşük/kapanışından (Woodie'de cari açılıştan da) seviyeleri hesaplar. */
-function levels(type: number, { o, h, l, c }: Bar, open: number): Levels {
+export function levels(type: number, { o, h, l, c }: Bar, open: number): Levels {
   const r = h - l
   const p = (h + l + c) / 3
   switch (type) {
