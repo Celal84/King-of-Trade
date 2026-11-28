@@ -22,8 +22,8 @@ export default function MobileNav({ drawer, setDrawer, onAlerts }: Props) {
     <nav className="flex h-14 bg-panel border-t border-line shrink-0">
       {item(!drawer, 'Grafik', CandlestickChart, () => setDrawer(false))}
       {item(drawer && tab === 'watch', 'Liste', List, () => open('watch'))}
-      {item(drawer && tab === 'scan', 'Tarama', ScanSearch, () => open('scan'))}
-      {item(drawer && tab === 'fund', 'Temel', PieChart, () => open('fund'))}
+      {item(drawer && tab === 'market', 'Piyasa', ScanSearch, () => open('market'))}
+      {item(drawer && tab === 'fund', 'Analiz', PieChart, () => open('fund'))}
       {item(drawer && tab === 'paper', 'Portföy', Wallet, () => open('paper'))}
       {item(false, 'Alarm', Bell, onAlerts)}
     </nav>

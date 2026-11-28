@@ -6,6 +6,9 @@ import { fmt, fmtBig } from '../lib/candles'
 import type { Fundamentals as F } from '../types'
 import Financials from './Financials'
 import KapNews from './KapNews'
+import Technicals from './Technicals'
+import Dividends from './Dividends'
+import News from './News'
 import { companyDataReady } from '../lib/company'
 
 type Kind = 'num' | 'pct' | 'big' | 'signed' | 'rating'
@@ -25,23 +28,26 @@ const rating = (v: number) => (v > 0.5 ? 'Güçlü Al' : v > 0.1 ? 'Al' : v >= -
 const show = (v: number | null | undefined, k: Kind) =>
   v == null ? '—' : k === 'rating' ? rating(v) : k === 'big' ? fmtBig(v) : k === 'pct' ? `%${fmt(v, 2)}` : k === 'signed' ? `${v >= 0 ? '+' : ''}${fmt(v, 2)}%` : fmt(v, 2)
 
-type Tab = 'sum' | 'fin' | 'kap'
-const TABS: [Tab, string][] = [['sum', 'Özet'], ['fin', 'Mali Tablolar'], ['kap', 'KAP Haberleri']]
+type Tab = 'tech' | 'sum' | 'fin' | 'div' | 'kap' | 'news'
+const TABS: [Tab, string, boolean][] = [['tech', 'Teknik', false], ['sum', 'Özet', true], ['fin', 'Mali Tablolar', true], ['div', 'Temettü', true], ['kap', 'KAP', true], ['news', 'Haberler', false]]
 
-/** BIST hisseleri için özet oranlar, mali tablolar ve KAP bildirimleri. */
+/** Analiz sekmesi: her sembol için teknik özet ve haberler; BIST hisseleri için ayrıca temel veriler, mali tablolar, temettü ve KAP. */
 export default function Fundamentals() {
   const symbol = useApp((s) => s.panes[s.active])
   const info = getSymbol(symbol)
-  const ok = info.category === 'BIST' && !isIndex(symbol)
-  const [tab, setTab] = useState<Tab>('sum')
-  if (!ok) return <p className="p-3 text-xs text-mute">Temel analiz yalnızca BIST hisseleri için gösterilir.</p>
+  const stock = info.category === 'BIST' && !isIndex(symbol)
+  const [picked, setTab] = useState<Tab>('tech')
+  const tabs = TABS.filter(([, , stockOnly]) => stock || !stockOnly)
+  const tab = tabs.some(([k]) => k === picked) ? picked : 'tech'
+  const needsWorker = tab !== 'tech' && tab !== 'sum'
   return (
     <div>
-      <div className="flex border-b border-line">
-        {TABS.map(([k, l]) => <button key={k} className={`tab flex-1 px-1 ${tab === k ? 'tab-on' : ''}`} onClick={() => setTab(k)}>{l}</button>)}
+      <div className="flex border-b border-line overflow-x-auto no-scrollbar">
+        {tabs.map(([k, l]) => <button key={k} className={`tab flex-1 px-2 ${tab === k ? 'tab-on' : ''}`} onClick={() => setTab(k)}>{l}</button>)}
       </div>
-      {tab !== 'sum' && !companyDataReady() ? <p className="p-3 text-xs text-mute">Bu bölüm için veri sunucusu (Worker) gerekli.</p>
-        : tab === 'sum' ? <Summary symbol={symbol} /> : tab === 'fin' ? <Financials symbol={symbol} /> : <KapNews symbol={symbol} />}
+      {needsWorker && !companyDataReady() ? <p className="p-3 text-xs text-mute">Bu bölüm için veri sunucusu (Worker) gerekli.</p>
+        : tab === 'tech' ? <Technicals symbol={symbol} /> : tab === 'sum' ? <Summary symbol={symbol} /> : tab === 'fin' ? <Financials symbol={symbol} />
+          : tab === 'div' ? <Dividends symbol={symbol} /> : tab === 'kap' ? <KapNews symbol={symbol} /> : <News symbol={symbol} />}
     </div>
   )
 }
