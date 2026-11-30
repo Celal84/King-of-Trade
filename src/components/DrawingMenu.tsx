@@ -1,12 +1,13 @@
 import { useState } from 'react'
-import { BellPlus, Copy, Eye, EyeOff, Layers, Lock, LockOpen, MoreHorizontal, MoveDown, MoveUp, Settings, Trash2, X } from 'lucide-react'
+import { BellPlus, Copy, Eye, EyeOff, Layers, Lock, LockOpen, ArrowLeftToLine, ArrowRightToLine, MoreHorizontal, MoveDown, MoveUp, Settings, Trash2, X } from 'lucide-react'
 import Modal from './Modal'
 import DrawingSettings, { type DrawingEdit } from './DrawingSettings'
 
-export interface DrawingInfo { id: string; label: string; locked: boolean; hidden: boolean; color: string; size: number; dashed: boolean }
+export interface DrawingInfo { id: string; label: string; locked: boolean; hidden: boolean; color: string; size: number; dashed: boolean; /** Yalnızca trend çizgisinde: sola/sağa uzatma durumu. */ ext?: { l: boolean; r: boolean } }
 export interface DrawingOps {
   style: (p: { color?: string; size?: number; dashed?: boolean }) => void
   remove: (id?: string) => void
+  extend: (side: 'l' | 'r') => void
   clone: () => void
   toggleLock: (id?: string) => void
   toggleHidden: (id?: string) => void
@@ -37,6 +38,8 @@ export default function DrawingMenu({ info, ops, edit, onClose }: { info: Drawin
     <>
       <div className="absolute top-1 left-1/2 -translate-x-1/2 z-30 flex items-center gap-0.5 px-1 h-9 rounded-lg bg-panel border border-line shadow-xl" onClick={(e) => e.stopPropagation()}>
         {styleRow}
+        {info.ext && <button className={`btn px-1.5 ${info.ext.l ? 'btn-on' : ''}`} aria-label="Sola uzat" title="Sola uzat" onClick={() => ops.extend('l')}><ArrowLeftToLine size={15} /></button>}
+        {info.ext && <button className={`btn px-1.5 ${info.ext.r ? 'btn-on' : ''}`} aria-label="Sağa uzat" title="Sağa uzat" onClick={() => ops.extend('r')}><ArrowRightToLine size={15} /></button>}
         <button className="btn px-1.5" aria-label="Çizim ayarları" title="Ayarlar" onClick={() => setSettings(true)}><Settings size={15} /></button>
         <button className="btn px-1.5" aria-label={info.locked ? 'Kilidi aç' : 'Kilitle'} title={info.locked ? 'Kilidi aç' : 'Kilitle'} onClick={() => ops.toggleLock()}>{info.locked ? <Lock size={15} /> : <LockOpen size={15} />}</button>
         <button className="btn px-1.5 text-down" aria-label="Çizimi kaldır" onClick={() => ops.remove()}><Trash2 size={15} /></button>
@@ -51,6 +54,8 @@ export default function DrawingMenu({ info, ops, edit, onClose }: { info: Drawin
             {item(Settings, 'Ayarlar…', () => (setSheet(false), setSettings(true)))}
             <li className="border-t border-line my-1" />
             <li className="flex items-center gap-2 px-4 py-1.5"><span className="flex-1 text-mute text-xs">Renk, kalınlık ve stil</span>{styleRow}</li>
+            {info.ext && item(ArrowLeftToLine, info.ext.l ? 'Sola uzatmayı kaldır' : 'Sola uzat', act(() => ops.extend('l')))}
+            {info.ext && item(ArrowRightToLine, info.ext.r ? 'Sağa uzatmayı kaldır' : 'Sağa uzat', act(() => ops.extend('r')))}
             {item(MoveUp, 'Öne getir', act(() => ops.order(true)))}
             {item(MoveDown, 'Arkaya gönder', act(() => ops.order(false)))}
             {item(Layers, 'Nesne ağacı…', () => (setSheet(false), setTree(true)))}

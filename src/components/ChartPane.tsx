@@ -157,7 +157,7 @@ export default function ChartPane({ index }: { index: number }) {
   const infoOf = (id: string): DrawingInfo | undefined => {
     const o = chart.current?.getOverlayById(id)
     const line = (o?.styles as { line?: { color?: string; size?: number; style?: string } } | null)?.line
-    return o ? { id, label: TOOL_LABEL[o.name] ?? o.name, locked: o.lock, hidden: hiddenIds.current.has(id), color: line?.color ?? useApp.getState().drawColor, size: line?.size ?? 1, dashed: line?.style === 'dashed' } : undefined
+    return o ? { id, label: TOOL_LABEL[o.name] ?? o.name, locked: o.lock, hidden: hiddenIds.current.has(id), color: line?.color ?? useApp.getState().drawColor, size: line?.size ?? 1, dashed: line?.style === 'dashed', ext: o.name === 'segment' ? { l: !!(o.extendData as { l?: boolean } | null)?.l, r: !!(o.extendData as { r?: boolean } | null)?.r } : undefined } : undefined
   }
   const drawingOps: DrawingOps = {
     style: (p) => {
@@ -170,6 +170,13 @@ export default function ChartPane({ index }: { index: number }) {
       bump((n) => n + 1)
     },
     remove: (id = sel ?? '') => void chart.current?.removeOverlay(id),
+    extend: (side) => {
+      const cur = sel && infoOf(sel)
+      if (!cur || !cur.ext) return
+      chart.current?.overrideOverlay({ id: cur.id, extendData: { ...cur.ext, [side]: !cur.ext[side] } })
+      save()
+      bump((n) => n + 1)
+    },
     clone: () => {
       const o = sel ? chart.current?.getOverlayById(sel) : null
       if (!o) return
