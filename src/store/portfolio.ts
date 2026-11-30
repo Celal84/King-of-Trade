@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import type { BreakerLimits } from '../lib/risk'
 
 export interface Tx { id: string; symbol: string; side: 'buy' | 'sell'; qty: number; price: number; date: number; note?: string }
 export interface Position { symbol: string; qty: number; avg: number; cost: number; realized: number; since: number }
@@ -12,6 +13,9 @@ interface PortfolioState {
   remove: (id: string) => void
   removeSymbol: (symbol: string) => void
   setCash: (v: number) => void
+  /** Devre kesici sınırları (%, %, adet). */
+  limits: BreakerLimits
+  setLimits: (l: Partial<BreakerLimits>) => void
 }
 
 export const usePortfolio = create<PortfolioState>()(
@@ -26,6 +30,8 @@ export const usePortfolio = create<PortfolioState>()(
       remove: (id) => set((s) => ({ txs: s.txs.filter((t) => t.id !== id) })),
       removeSymbol: (symbol) => set((s) => ({ txs: s.txs.filter((t) => t.symbol !== symbol) })),
       setCash: (cash) => set({ cash }),
+      limits: { week: 5, month: 10, streak: 3 },
+      setLimits: (l) => set((s) => ({ limits: { ...s.limits, ...l } })),
     }),
     { name: 'kot:pf' },
   ),

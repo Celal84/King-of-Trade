@@ -5,6 +5,7 @@ import { INDEX_LIST, INDEX_MEMBERS, getSymbol } from '../data/symbols'
 import { useApp } from '../store/app'
 import { fmt, fmtBig } from '../lib/candles'
 import type { Universe } from '../types'
+import VcpScreener from './VcpScreener'
 import ScreenerFilters, { METRICS, passes } from './ScreenerFilters'
 import type { ScanRule } from '../store/app'
 
@@ -12,10 +13,24 @@ const PRESETS: [string, string, boolean][] = [
   ['Yükselenler', 'change', true], ['Düşenler', 'change', false], ['Hacim Patlaması', 'relative_volume_10d_calc', true],
   ['Aşırı Satım', 'RSI', false], ['Aşırı Alım', 'RSI', true], ['Düşük F/K', 'price_earnings_ttm', false], ['Temettü', 'dividends_yield_current', true],
 ]
+// Hazır çok koşullu taramalar: [ad, sıralama alanı, kurallar]
+const RULE_PRESETS: [string, string, ScanRule[]][] = [
+  ['Değer + Temettü', 'dividends_yield_current', [{ field: 'price_earnings_ttm', op: '<', value: 20 }, { field: 'price_book_fq', op: '<', value: 2 }, { field: 'dividends_yield_current', op: '>=', value: 3 }]],
+  ['Kârlı ve Ucuz', 'return_on_equity', [{ field: 'price_earnings_ttm', op: '<', value: 10 }, { field: 'return_on_equity', op: '>', value: 20 }, { field: 'debt_to_equity', op: '<', value: 1 }]],
+]
 const LIMIT = 150
 
 export default function Screener({ onPick }: { onPick?: () => void }) {
-  return <div className="flex flex-col h-full min-h-0 text-xs"><BistScreener onPick={onPick} /></div>
+  const [mode, setMode] = useState<'filter' | 'vcp'>('filter')
+  return (
+    <div className="flex flex-col h-full min-h-0 text-xs">
+      <div className="flex border-b border-line shrink-0">
+        <button className={`tab flex-1 ${mode === 'filter' ? 'tab-on' : ''}`} onClick={() => setMode('filter')}>Filtre Taraması</button>
+        <button className={`tab flex-1 ${mode === 'vcp' ? 'tab-on' : ''}`} onClick={() => setMode('vcp')}>VCP (Kırılım Adayları)</button>
+      </div>
+      {mode === 'filter' ? <BistScreener onPick={onPick} /> : <VcpScreener onPick={onPick} />}
+    </div>
+  )
 }
 
 function BistScreener({ onPick }: { onPick?: () => void }) {
@@ -62,6 +77,7 @@ function BistScreener({ onPick }: { onPick?: () => void }) {
           {PRESETS.map(([l, m, d]) => (
             <button key={l} className={`btn h-6 border border-line ${metric === m && desc === d ? 'btn-on' : ''}`} onClick={() => (setMetric(m), setDesc(d))}>{l}</button>
           ))}
+          {RULE_PRESETS.map(([l, m, r]) => <button key={l} className="btn h-6 border border-acc/60" title={r.map((x) => `${x.field} ${x.op} ${x.value}`).join(', ')} onClick={() => (setRules(r), setMetric(m), setDesc(true))}>{l}</button>)}
         </div>
         <ScreenerFilters rules={rules} onChange={setRules} />
       </div>

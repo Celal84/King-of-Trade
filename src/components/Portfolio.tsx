@@ -6,6 +6,7 @@ import { useApp } from '../store/app'
 import { positionsOf, usePortfolio } from '../store/portfolio'
 import { displayName, getSymbol } from '../data/symbols'
 import { fmt } from '../lib/candles'
+import { breaker } from '../lib/risk'
 
 const COLORS = ['#b9dc7a', '#2962ff', '#ff9800', '#e040fb', '#26a69a', '#ef5350', '#00bcd4', '#f0b90b', '#935ebd', '#8d99ae']
 const R = 52
@@ -15,7 +16,7 @@ const tone = (v: number) => (v >= 0 ? 'text-up' : 'text-down')
 const when = (t: number) => new Date(t).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })
 
 function Holdings({ onPick }: { onPick?: () => void }) {
-  const { txs, cash, remove, removeSymbol, setCash } = usePortfolio()
+  const { txs, cash, limits, remove, removeSymbol, setCash, setLimits } = usePortfolio()
   const { prices, setSymbol, set } = useApp()
   const [open, setOpen] = useState<string | null>(null)
   const [hide, setHide] = useState(false)
@@ -31,6 +32,8 @@ function Holdings({ onPick }: { onPick?: () => void }) {
   const sum = (f: (r: (typeof rows)[number]) => number) => rows.reduce((a, r) => a + f(r) * r.fx, 0)
   const [stock, cost, pnl, day, realized] = [sum((r) => r.value), sum((r) => r.cost), sum((r) => r.pnl), sum((r) => r.day), sum((r) => r.realized)]
   const total = stock + cash
+  // Gerçekleşen kayıplar sınırı aşınca uyarı verir (satış işlemlerinden hesaplanır)
+  const guard = breaker(txs, total, limits)
   const money = (v: number, d = 2) => (hide ? '••••' : fmt(v, d))
   const slices = [...held.map((r, i) => ({ label: displayName(r.symbol), v: r.value * r.fx, color: COLORS[i % (COLORS.length - 1)] })), { label: 'Nakit', v: cash, color: '#5d6b82' }].filter((s) => s.v > 0)
   let offset = 0
@@ -60,6 +63,15 @@ function Holdings({ onPick }: { onPick?: () => void }) {
           <div className="flex justify-between"><span className="text-mute">Gerçekleşen K/Z</span><span className={`tabular-nums ${tone(realized)}`}>{hide ? '••••' : signed(realized)} ₺</span></div>
         </div>
       </div>
+      {guard.tripped.length > 0 && <p className="p-2 rounded border border-down text-down">⛔ Devre kesici: {guard.tripped.join('; ')}. Yeni pozisyon açmadan önce ara verin.</p>}
+      <details className="text-mute">
+        <summary className="cursor-pointer">Devre kesici: haftalık {signed(guard.week)}% · aylık {signed(guard.month)}% · seri {guard.streak}</summary>
+        <div className="flex items-center gap-1 pt-1 flex-wrap">
+          {([['week', 'Haftalık kayıp sınırı %'], ['month', 'Aylık kayıp sınırı %'], ['streak', 'Art arda zarar']] as const).map(([k, l]) => (
+            <label key={k} className="flex items-center gap-1">{l}<input className="inp h-6 w-12 text-xs" type="number" min="0" value={limits[k]} onChange={(e) => setLimits({ [k]: Math.max(0, +e.target.value) })} /></label>
+          ))}
+        </div>
+      </details>
       {total > 0 && (
         <div className="flex flex-wrap gap-x-3 gap-y-0.5">
           {slices.map((s) => <span key={s.label} className="flex items-center gap-1"><i className="w-2 h-2 rounded-full" style={{ background: s.color }} />{s.label} {fmt((s.v / total) * 100, 1)}%</span>)}
