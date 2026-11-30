@@ -6,6 +6,8 @@ export interface SavedDrawing {
   lock?: boolean
   hidden?: boolean
   zLevel?: number
+  /** Yalnızca bu zaman dilimlerinde gösterilir; yoksa hepsinde. */
+  tfs?: string[]
 }
 
 const key = (s: string) => `kot:draw:${s}`

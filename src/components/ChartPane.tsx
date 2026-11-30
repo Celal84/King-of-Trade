@@ -10,6 +10,8 @@ import { COMPARE_COLORS, COMPARE_SLOTS, DARK, drawingStyles, lineStyle, MAIN_PAN
 import { paneApis } from '../lib/chartRegistry'
 import { loadDrawings, saveDrawings, type SavedDrawing } from '../lib/drawings'
 import DrawingMenu, { ObjectTree, type DrawingInfo, type DrawingOps } from './DrawingMenu'
+import TouchDraw, { TOOL_POINTS } from './TouchDraw'
+import type { DrawingEdit } from './DrawingSettings'
 import { TOOL_LABEL } from './DrawingToolbar'
 import { alertTf, useAlerts } from '../store/alerts'
 import { displayName, getSymbol } from '../data/symbols'
@@ -84,6 +86,10 @@ export default function ChartPane({ index }: { index: number }) {
   const [tree, setTree] = useState(false)
   const [, bump] = useState(0)
   const hiddenIds = useRef(new Set<string>())
+  /** Çizim → gösterileceği zaman dilimleri (kayıt yoksa hepsinde görünür). */
+  const tfsOf = useRef(new Map<string, string[]>())
+  const tfRef = useRef('')
+  const [touch, setTouch] = useState<{ name: string; data?: string } | null>(null)
   const drawing = useRef(false)
   const selRef = useRef<string | null>(null)
   selRef.current = sel
@@ -111,36 +117,40 @@ export default function ChartPane({ index }: { index: number }) {
   const shownCcy = MarketRouter.currencyOf(symbol, ccy)
   const converted = shownCcy !== getSymbol(symbol).currency
   symRef.current = converted ? `${symbol}:${shownCcy}` : symbol
+  tfRef.current = tf
+  const shown = (id: string) => useApp.getState().drawingsVisible && !hiddenIds.current.has(id) && (tfsOf.current.get(id)?.includes(tfRef.current) ?? true)
 
   const save = () => {
     const c = chart.current
     if (!c || restoring.current) return
     const list = [...ids.current].flatMap((id) => {
       const o = c.getOverlayById(id)
-      return o ? [{ name: o.name, points: o.points.map((p) => ({ timestamp: p.timestamp ?? 0, value: p.value ?? 0 })), extendData: o.extendData, styles: o.styles, lock: o.lock || undefined, hidden: hiddenIds.current.has(id) || undefined, zLevel: o.zLevel || undefined }] : []
+      return o ? [{ name: o.name, points: o.points.map((p) => ({ timestamp: p.timestamp ?? 0, value: p.value ?? 0 })), extendData: o.extendData, styles: o.styles, lock: o.lock || undefined, hidden: hiddenIds.current.has(id) || undefined, zLevel: o.zLevel || undefined, tfs: tfsOf.current.get(id) }] : []
     })
     saveDrawings(symRef.current, list)
   }
 
-  const create = (o: Partial<OverlayCreate> & { name: string; hidden?: boolean }) => {
-    const { magnet: m, drawingsVisible: v, drawColor, drawSize } = useApp.getState()
-    const { hidden, ...rest } = o
+  const create = (o: Partial<OverlayCreate> & { name: string; hidden?: boolean; tfs?: string[] }) => {
+    const { magnet: m, drawColor, drawSize } = useApp.getState()
+    const { hidden, tfs, ...rest } = o
     drawing.current = !rest.points?.length
     const id = chart.current?.createOverlay({
       ...rest,
       styles: rest.styles ?? (drawingStyles(drawColor, drawSize) as never),
       groupId: GROUP,
-      mode: m ? OverlayMode.WeakMagnet : OverlayMode.Normal,
-      visible: v && !hidden,
+      mode: m ? OverlayMode.StrongMagnet : OverlayMode.Normal,
+      visible: false,
       onDrawEnd: () => ((drawing.current = false), save(), false),
       onPressedMoveEnd: () => (save(), false),
-      onRemoved: (e) => ((drawing.current = false), ids.current.delete(e.overlay.id), hiddenIds.current.delete(e.overlay.id), setSel((x) => (x === e.overlay.id ? null : x)), save(), false),
+      onRemoved: (e) => ((drawing.current = false), ids.current.delete(e.overlay.id), hiddenIds.current.delete(e.overlay.id), tfsOf.current.delete(e.overlay.id), setSel((x) => (x === e.overlay.id ? null : x)), save(), false),
       onSelected: (e) => (setSel(e.overlay.id), false),
       onDeselected: (e) => (setSel((x) => (x === e.overlay.id ? null : x)), false),
     })
     if (typeof id !== 'string') return
     ids.current.add(id)
     if (hidden) hiddenIds.current.add(id)
+    if (tfs) tfsOf.current.set(id, tfs)
+    chart.current?.overrideOverlay({ id, visible: shown(id) })
   }
 
   /** Seçili (veya verilen) çizim üzerindeki işlemler: araç çubuğu, menü ve nesne ağacı bunları kullanır. */
@@ -177,7 +187,7 @@ export default function ChartPane({ index }: { index: number }) {
     toggleHidden: (id = sel ?? '') => {
       const h = hiddenIds.current
       h[h.has(id) ? 'delete' : 'add'](id)
-      chart.current?.overrideOverlay({ id, visible: useApp.getState().drawingsVisible && !h.has(id) })
+      chart.current?.overrideOverlay({ id, visible: shown(id) })
       save()
     },
     order: (front) => {
@@ -197,6 +207,26 @@ export default function ChartPane({ index }: { index: number }) {
       return `Alarm kuruldu: ${fmt(level)}${sloped ? ' (çizginin bugünkü seviyesi)' : ''}`
     },
     list: () => [...ids.current].flatMap((id) => infoOf(id) ?? []),
+  }
+  const drawingEdit: DrawingEdit = {
+    detail: () => {
+      const o = sel ? chart.current?.getOverlayById(sel) : null
+      return { points: (o?.points ?? []).map((p) => ({ timestamp: p.timestamp ?? 0, value: p.value ?? 0 })), text: o && TEXT_TOOLS.includes(o.name) ? String(o.extendData ?? '') : undefined, tfs: sel ? tfsOf.current.get(sel) : undefined }
+    },
+    style: drawingOps.style,
+    setPoints: (points) => (sel && chart.current?.overrideOverlay({ id: sel, points }), save()),
+    setText: (t) => (sel && chart.current?.overrideOverlay({ id: sel, extendData: t }), save()),
+    setTfs: (t) => {
+      if (!sel) return
+      if (t) tfsOf.current.set(sel, t)
+      else tfsOf.current.delete(sel)
+      chart.current?.overrideOverlay({ id: sel, visible: shown(sel) })
+      save()
+    },
+    makeDefault: () => {
+      const cur = sel && infoOf(sel)
+      if (cur) useApp.getState().set({ drawColor: cur.color, drawSize: cur.size })
+    },
   }
 
   const internal = () => chart.current as unknown as ChartInternal | null
@@ -278,6 +308,7 @@ export default function ChartPane({ index }: { index: number }) {
     restoring.current = true
     ids.current.clear()
     hiddenIds.current.clear()
+    tfsOf.current.clear()
     setSel(null)
     c.removeOverlay({ groupId: GROUP })
     loadDrawings(symRef.current).forEach((d) => create(d as Partial<OverlayCreate> & { name: string }))
@@ -358,12 +389,12 @@ export default function ChartPane({ index }: { index: number }) {
     ro.observe(el.current!)
     paneApis.set(index, {
       draw: (name, data) => {
-        if (name === 'kotBrush') setBrush(true)
-        else if (data) create({ name, extendData: data })
-        else if (TEXT_TOOLS.includes(name)) {
-          const text = window.prompt('Metin:')
-          if (text) create({ name, extendData: text })
-        } else create({ name })
+        if (name === 'kotBrush') return setBrush(true)
+        const text = data ?? (TEXT_TOOLS.includes(name) ? window.prompt('Metin:') ?? '' : undefined)
+        if (text === '') return
+        // Dokunmatik ekranda noktalar, parmağın üstündeki imleçle yerleştirilir
+        if (TOOL_POINTS[name] && window.matchMedia('(pointer: coarse)').matches) setTouch({ name, data: text })
+        else create({ name, extendData: text })
       },
       clear: () => {
         ids.current.clear()
@@ -662,8 +693,8 @@ export default function ChartPane({ index }: { index: number }) {
   }, [pineScripts, pineDraft, symbol, tf, ccy, status])
 
   useEffect(() => {
-    chart.current?.overrideOverlay({ groupId: GROUP, mode: magnet ? OverlayMode.WeakMagnet : OverlayMode.Normal })
-    ids.current.forEach((id) => chart.current?.overrideOverlay({ id, visible: visible && !hiddenIds.current.has(id) }))
+    chart.current?.overrideOverlay({ groupId: GROUP, mode: magnet ? OverlayMode.StrongMagnet : OverlayMode.Normal })
+    ids.current.forEach((id) => chart.current?.overrideOverlay({ id, visible: shown(id) }))
   }, [visible, magnet])
 
   const onClick = () => {
@@ -694,6 +725,7 @@ export default function ChartPane({ index }: { index: number }) {
     const path = brushPath.current
     brushPath.current = null
     setBrush(false)
+    setTouch(null)
     if (!c || !path || path.length < 2) return
     const pts = c.convertFromPixel(path, { paneId: 'candle_pane' }) as { timestamp?: number; value?: number }[]
     const first = pts[0]
@@ -771,7 +803,11 @@ export default function ChartPane({ index }: { index: number }) {
             </div>
           )
         })}
-        {sel && infoOf(sel) && <DrawingMenu info={infoOf(sel)!} ops={drawingOps} onClose={() => setSel(null)} />}
+        {sel && infoOf(sel) && <DrawingMenu info={infoOf(sel)!} ops={drawingOps} edit={drawingEdit} onClose={() => setSel(null)} />}
+        {touch && chart.current && (
+          <TouchDraw chart={chart.current} label={TOOL_LABEL[touch.name] ?? touch.name} need={TOOL_POINTS[touch.name]} magnet={magnet} color={useApp.getState().drawColor} onCancel={() => setTouch(null)}
+            onDone={(points) => (create({ name: touch.name, extendData: touch.data, points }), save(), setTouch(null))} />
+        )}
         {tree && <ObjectTree ops={drawingOps} onClose={() => setTree(false)} />}
         {brush && (
           <canvas

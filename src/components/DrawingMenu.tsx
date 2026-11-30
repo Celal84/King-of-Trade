@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { BellPlus, Copy, Eye, EyeOff, Layers, Lock, LockOpen, MoreHorizontal, MoveDown, MoveUp, Trash2, X } from 'lucide-react'
+import { BellPlus, Copy, Eye, EyeOff, Layers, Lock, LockOpen, MoreHorizontal, MoveDown, MoveUp, Settings, Trash2, X } from 'lucide-react'
 import Modal from './Modal'
+import DrawingSettings, { type DrawingEdit } from './DrawingSettings'
 
 export interface DrawingInfo { id: string; label: string; locked: boolean; hidden: boolean; color: string; size: number; dashed: boolean }
 export interface DrawingOps {
@@ -16,8 +17,9 @@ export interface DrawingOps {
 }
 
 /** Seçili çizimin araç çubuğu; sağdaki üç nokta ayrıntılı menüyü açar. */
-export default function DrawingMenu({ info, ops, onClose }: { info: DrawingInfo; ops: DrawingOps; onClose: () => void }) {
+export default function DrawingMenu({ info, ops, edit, onClose }: { info: DrawingInfo; ops: DrawingOps; edit: DrawingEdit; onClose: () => void }) {
   const [sheet, setSheet] = useState(false)
+  const [settings, setSettings] = useState(false)
   const [tree, setTree] = useState(false)
   const [msg, setMsg] = useState('')
   const act = (fn: () => void, close = true) => () => (fn(), close && setSheet(false))
@@ -35,6 +37,7 @@ export default function DrawingMenu({ info, ops, onClose }: { info: DrawingInfo;
     <>
       <div className="absolute top-1 left-1/2 -translate-x-1/2 z-30 flex items-center gap-0.5 px-1 h-9 rounded-lg bg-panel border border-line shadow-xl" onClick={(e) => e.stopPropagation()}>
         {styleRow}
+        <button className="btn px-1.5" aria-label="Çizim ayarları" title="Ayarlar" onClick={() => setSettings(true)}><Settings size={15} /></button>
         <button className="btn px-1.5" aria-label={info.locked ? 'Kilidi aç' : 'Kilitle'} title={info.locked ? 'Kilidi aç' : 'Kilitle'} onClick={() => ops.toggleLock()}>{info.locked ? <Lock size={15} /> : <LockOpen size={15} />}</button>
         <button className="btn px-1.5 text-down" aria-label="Çizimi kaldır" onClick={() => ops.remove()}><Trash2 size={15} /></button>
         <button className="btn px-1.5" aria-label="Çizim menüsü" onClick={() => setSheet(true)}><MoreHorizontal size={16} /></button>
@@ -45,6 +48,7 @@ export default function DrawingMenu({ info, ops, onClose }: { info: DrawingInfo;
           <ul className="w-full max-w-sm bg-panel border border-line rounded-t-2xl sm:rounded-2xl py-2 text-sm max-h-[85vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <li className="flex items-center px-4 pb-1 text-xs text-mute"><span className="flex-1">{info.label}</span><button onClick={() => setSheet(false)} aria-label="Menüyü kapat"><X size={15} /></button></li>
             {item(BellPlus, `${info.label} için alarm ekle`, () => (setMsg(ops.alarm()), setSheet(false), setTimeout(() => setMsg(''), 4000)))}
+            {item(Settings, 'Ayarlar…', () => (setSheet(false), setSettings(true)))}
             <li className="border-t border-line my-1" />
             <li className="flex items-center gap-2 px-4 py-1.5"><span className="flex-1 text-mute text-xs">Renk, kalınlık ve stil</span>{styleRow}</li>
             {item(MoveUp, 'Öne getir', act(() => ops.order(true)))}
@@ -59,6 +63,7 @@ export default function DrawingMenu({ info, ops, onClose }: { info: DrawingInfo;
         </div>
       )}
       {tree && <ObjectTree ops={ops} onClose={() => setTree(false)} />}
+      {settings && <DrawingSettings info={info} edit={edit} onClose={() => setSettings(false)} />}
     </>
   )
 }
