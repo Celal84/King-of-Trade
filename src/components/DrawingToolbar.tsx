@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Brush, Layers, Eye, EyeOff, GitFork, Magnet, Redo2, Ruler, Shapes, Slash, Smile, Trash2, Type, Undo2, type LucideIcon } from 'lucide-react'
+import { Brush, History, Layers, Eye, EyeOff, GitFork, Magnet, Redo2, Ruler, Shapes, Slash, Smile, Trash2, Type, Undo2, type LucideIcon } from 'lucide-react'
 import { useApp } from '../store/app'
 import { paneApis } from '../lib/chartRegistry'
 
@@ -17,13 +17,26 @@ const GROUPS: [string, LucideIcon, [string, string][]][] = [
 /** Çizim aracı adı → Türkçe etiket (nesne ağacı ve çizim menüsü için). */
 export const TOOL_LABEL: Record<string, string> = { kotBrush: 'Fırça', kotEmoji: 'Emoji', ...Object.fromEntries(GROUPS.flatMap((g) => g[2])) }
 
+const RECENT_KEY = 'kot:recentTools'
+const loadRecent = (): string[] => { try { return JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]') as string[] } catch { return [] } }
+
 const EMOJIS = ['🚀', '🎯', '⭐', '🔥', '💰', '👍', '👎', '⚠️', '❗', '❓', '🟢', '🔴', '⬆️', '⬇️', '🐂', '🐻']
 
 export default function DrawingToolbar() {
   const { active, magnet, drawingsVisible, drawColor, drawSize, set } = useApp()
   const [open, setOpen] = useState<{ i: number; top: number } | null>(null)
   const [emoji, setEmoji] = useState<number | null>(null)
+  const [recent, setRecent] = useState(loadRecent)
   const api = () => paneApis.get(active)
+  const pick = (name: string) => {
+    const next = [name, ...recent.filter((x) => x !== name)].slice(0, 6)
+    setRecent(next)
+    localStorage.setItem(RECENT_KEY, JSON.stringify(next))
+    setOpen(null)
+    api()?.draw(name)
+  }
+  const RECENT = GROUPS.length
+  const rows: [string, string][] = open ? (open.i === RECENT ? recent.flatMap((n) => (TOOL_LABEL[n] ? [[n, TOOL_LABEL[n]] as [string, string]] : [])) : GROUPS[open.i][2]) : []
   const tool = (title: string, I: LucideIcon, onClick: () => void, cls = '') => (
     <button className={`btn px-0 w-8 justify-center ${cls}`} title={title} aria-label={title} onClick={onClick}><I size={16} /></button>
   )
@@ -33,6 +46,7 @@ export default function DrawingToolbar() {
         <button key={title} className={`btn px-0 w-8 justify-center ${open?.i === i ? 'btn-on' : ''}`} title={title} aria-label={title}
           onClick={(e) => setOpen(open?.i === i ? null : { i, top: e.currentTarget.getBoundingClientRect().top })}><I size={16} /></button>
       ))}
+      {recent.length > 0 && <button className={`btn px-0 w-8 justify-center ${open?.i === RECENT ? 'btn-on' : ''}`} title="Son kullanılan araçlar" aria-label="Son kullanılan araçlar" onClick={(e) => setOpen(open?.i === RECENT ? null : { i: RECENT, top: e.currentTarget.getBoundingClientRect().top })}><History size={16} /></button>}
       {tool('Fırça (serbest çizim)', Brush, () => api()?.draw('kotBrush'))}
       <button className={`btn px-0 w-8 justify-center ${emoji !== null ? 'btn-on' : ''}`} title="Emoji" aria-label="Emoji" onClick={(e) => setEmoji(emoji === null ? e.currentTarget.getBoundingClientRect().top : null)}><Smile size={16} /></button>
       <div className="w-6 border-t border-line my-1" />
@@ -56,10 +70,10 @@ export default function DrawingToolbar() {
       {open && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpen(null)} />
-          <ul className="fixed left-11 z-50 bg-panel border border-line rounded shadow-xl py-1 min-w-48" style={{ top: Math.min(open.top, window.innerHeight - 330) }}>
-            <li className="px-3 py-1 text-[10px] uppercase text-mute">{GROUPS[open.i][0]}</li>
-            {GROUPS[open.i][2].map(([name, label]) => (
-              <li key={name}><button className="btn w-full rounded-none px-3" onClick={() => (api()?.draw(name), setOpen(null))}>{label}</button></li>
+          <ul className="fixed left-11 z-50 bg-panel border border-line rounded shadow-xl py-1 min-w-48 max-h-[70vh] overflow-y-auto" style={{ top: Math.min(open.top, window.innerHeight - 330) }}>
+            <li className="px-3 py-1 text-[10px] uppercase text-mute">{open.i === RECENT ? 'Son kullanılanlar' : GROUPS[open.i][0]}</li>
+            {rows.map(([name, label]) => (
+              <li key={name}><button className="btn w-full rounded-none px-3 h-9" onClick={() => pick(name)}>{label}</button></li>
             ))}
           </ul>
         </>
