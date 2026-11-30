@@ -3,6 +3,9 @@ export interface SavedDrawing {
   points: { timestamp: number; value: number }[]
   extendData?: unknown
   styles?: unknown
+  lock?: boolean
+  hidden?: boolean
+  zLevel?: number
 }
 
 const key = (s: string) => `kot:draw:${s}`

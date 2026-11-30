@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Brush, Eye, EyeOff, GitFork, Magnet, Redo2, Ruler, Shapes, Slash, Smile, Trash2, Type, Undo2, type LucideIcon } from 'lucide-react'
+import { Brush, Layers, Eye, EyeOff, GitFork, Magnet, Redo2, Ruler, Shapes, Slash, Smile, Trash2, Type, Undo2, type LucideIcon } from 'lucide-react'
 import { useApp } from '../store/app'
 import { paneApis } from '../lib/chartRegistry'
 
@@ -14,6 +14,9 @@ const GROUPS: [string, LucideIcon, [string, string][]][] = [
   ['Ölçüm ve Pozisyon', Ruler, [['kotMeasure', 'Fiyat Ölçer'], ['kotPosition', 'Al/Sat Pozisyonu (giriş → hedef → stop)']]],
   ['Metin ve Not', Type, [['kotText', 'Metin'], ['simpleAnnotation', 'Not (ok işaretli)'], ['simpleTag', 'Fiyat Etiketi']]],
 ]
+/** Çizim aracı adı → Türkçe etiket (nesne ağacı ve çizim menüsü için). */
+export const TOOL_LABEL: Record<string, string> = { kotBrush: 'Fırça', kotEmoji: 'Emoji', ...Object.fromEntries(GROUPS.flatMap((g) => g[2])) }
+
 const EMOJIS = ['🚀', '🎯', '⭐', '🔥', '💰', '👍', '👎', '⚠️', '❗', '❓', '🟢', '🔴', '⬆️', '⬇️', '🐂', '🐻']
 
 export default function DrawingToolbar() {
@@ -37,6 +40,7 @@ export default function DrawingToolbar() {
       {tool(drawingsVisible ? 'Çizimleri gizle' : 'Çizimleri göster', drawingsVisible ? Eye : EyeOff, () => set({ drawingsVisible: !drawingsVisible }))}
       {tool('Geri al (son çizimi sil)', Undo2, () => api()?.undo())}
       {tool('Yinele (silinen çizimi geri getir)', Redo2, () => api()?.redo())}
+      {tool('Nesne ağacı', Layers, () => api()?.tree())}
       {tool('Tüm çizimleri temizle', Trash2, () => confirm('Bu sembolün tüm çizimleri silinsin mi?') && api()?.clear(), 'text-down')}
       <div className="w-6 border-t border-line my-1" />
       <input type="color" className="w-7 h-7 bg-transparent shrink-0" title="Çizim rengi" value={drawColor} onChange={(e) => set({ drawColor: e.target.value })} />
