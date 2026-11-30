@@ -9,6 +9,9 @@ import { heikinAshi, mergeCandle, fmt } from '../lib/candles'
 import { COMPARE_COLORS, COMPARE_SLOTS, DARK, drawingStyles, lineStyle, MAIN_PANE_INDICATORS, setupKline } from '../lib/klineSetup'
 import { paneApis } from '../lib/chartRegistry'
 import { loadDrawings, saveDrawings, type SavedDrawing } from '../lib/drawings'
+import DrawingMenu, { ObjectTree, type DrawingInfo, type DrawingOps } from './DrawingMenu'
+import { TOOL_LABEL } from './DrawingToolbar'
+import { alertTf, useAlerts } from '../store/alerts'
 import { displayName, getSymbol } from '../data/symbols'
 import { usePine } from '../store/pine'
 import { MOBILE } from '../hooks/useIsMobile'
@@ -22,6 +25,7 @@ const TEXT_TOOLS = ['kotText', 'simpleAnnotation', 'simpleTag']
 const view = (l: Candle[]) => (useApp.getState().candleKind === 'heikin' ? heikinAshi(l) : l)
 const precisionOf = (p = 1) => (p < 1 ? 6 : p < 10 ? 4 : 2)
 const DEFAULT_BAR = 8
+const PAN_START = 12
 const MIN_PANE = 30
 const PANE_HEIGHT = 90
 
@@ -76,6 +80,13 @@ export default function ChartPane({ index }: { index: number }) {
   const [axis, setAxis] = useState({ width: 0, height: 0 })
   const [panes, setPanes] = useState<{ name: string; pane: string; top: number; height: number }[]>([])
   const paneDrag = useRef<number | null>(null)
+  const [sel, setSel] = useState<string | null>(null)
+  const [tree, setTree] = useState(false)
+  const [, bump] = useState(0)
+  const hiddenIds = useRef(new Set<string>())
+  const drawing = useRef(false)
+  const selRef = useRef<string | null>(null)
+  selRef.current = sel
   const dragY = useRef<number | null>(null)
   const symbol = useApp((s) => s.panes[index])
   const tf = useApp((s) => s.tf)
@@ -106,24 +117,86 @@ export default function ChartPane({ index }: { index: number }) {
     if (!c || restoring.current) return
     const list = [...ids.current].flatMap((id) => {
       const o = c.getOverlayById(id)
-      return o ? [{ name: o.name, points: o.points.map((p) => ({ timestamp: p.timestamp ?? 0, value: p.value ?? 0 })), extendData: o.extendData, styles: o.styles }] : []
+      return o ? [{ name: o.name, points: o.points.map((p) => ({ timestamp: p.timestamp ?? 0, value: p.value ?? 0 })), extendData: o.extendData, styles: o.styles, lock: o.lock || undefined, hidden: hiddenIds.current.has(id) || undefined, zLevel: o.zLevel || undefined }] : []
     })
     saveDrawings(symRef.current, list)
   }
 
-  const create = (o: Partial<OverlayCreate> & { name: string }) => {
+  const create = (o: Partial<OverlayCreate> & { name: string; hidden?: boolean }) => {
     const { magnet: m, drawingsVisible: v, drawColor, drawSize } = useApp.getState()
+    const { hidden, ...rest } = o
+    drawing.current = !rest.points?.length
     const id = chart.current?.createOverlay({
-      ...o,
-      styles: o.styles ?? (drawingStyles(drawColor, drawSize) as never),
+      ...rest,
+      styles: rest.styles ?? (drawingStyles(drawColor, drawSize) as never),
       groupId: GROUP,
       mode: m ? OverlayMode.WeakMagnet : OverlayMode.Normal,
-      visible: v,
-      onDrawEnd: () => (save(), false),
+      visible: v && !hidden,
+      onDrawEnd: () => ((drawing.current = false), save(), false),
       onPressedMoveEnd: () => (save(), false),
-      onRemoved: (e) => (ids.current.delete(e.overlay.id), save(), false),
+      onRemoved: (e) => ((drawing.current = false), ids.current.delete(e.overlay.id), hiddenIds.current.delete(e.overlay.id), setSel((x) => (x === e.overlay.id ? null : x)), save(), false),
+      onSelected: (e) => (setSel(e.overlay.id), false),
+      onDeselected: (e) => (setSel((x) => (x === e.overlay.id ? null : x)), false),
     })
-    if (typeof id === 'string') ids.current.add(id)
+    if (typeof id !== 'string') return
+    ids.current.add(id)
+    if (hidden) hiddenIds.current.add(id)
+  }
+
+  /** Seçili (veya verilen) çizim üzerindeki işlemler: araç çubuğu, menü ve nesne ağacı bunları kullanır. */
+  const infoOf = (id: string): DrawingInfo | undefined => {
+    const o = chart.current?.getOverlayById(id)
+    const line = (o?.styles as { line?: { color?: string; size?: number; style?: string } } | null)?.line
+    return o ? { id, label: TOOL_LABEL[o.name] ?? o.name, locked: o.lock, hidden: hiddenIds.current.has(id), color: line?.color ?? useApp.getState().drawColor, size: line?.size ?? 1, dashed: line?.style === 'dashed' } : undefined
+  }
+  const drawingOps: DrawingOps = {
+    style: (p) => {
+      const cur = sel && infoOf(sel)
+      if (!cur) return
+      const next = { ...cur, ...p }
+      const base = drawingStyles(next.color, next.size)
+      chart.current?.overrideOverlay({ id: cur.id, styles: { ...base, line: { ...base.line, style: next.dashed ? 'dashed' : 'solid', dashedValue: [6, 4] } } as never })
+      save()
+      bump((n) => n + 1)
+    },
+    remove: (id = sel ?? '') => void chart.current?.removeOverlay(id),
+    clone: () => {
+      const o = sel ? chart.current?.getOverlayById(sel) : null
+      if (!o) return
+      // Kopya, ayırt edilebilsin diye biraz yukarı kaydırılır
+      create({ name: o.name, extendData: o.extendData, styles: o.styles as never, points: o.points.map((p) => ({ timestamp: p.timestamp, value: (p.value ?? 0) * 1.01 })) })
+      save()
+    },
+    toggleLock: (id = sel ?? '') => {
+      const o = chart.current?.getOverlayById(id)
+      if (!o) return
+      chart.current?.overrideOverlay({ id, lock: !o.lock })
+      save()
+      bump((n) => n + 1)
+    },
+    toggleHidden: (id = sel ?? '') => {
+      const h = hiddenIds.current
+      h[h.has(id) ? 'delete' : 'add'](id)
+      chart.current?.overrideOverlay({ id, visible: useApp.getState().drawingsVisible && !h.has(id) })
+      save()
+    },
+    order: (front) => {
+      const levels = [...ids.current].map((id) => chart.current?.getOverlayById(id)?.zLevel ?? 0)
+      if (sel) chart.current?.overrideOverlay({ id: sel, zLevel: front ? Math.max(0, ...levels) + 1 : Math.min(0, ...levels) - 1 })
+      save()
+    },
+    alarm: () => {
+      const o = sel ? chart.current?.getOverlayById(sel) : null
+      const [a, b] = [o?.points[0], o?.points[1]]
+      const at = raw.current[raw.current.length - 1]?.timestamp
+      if (!a?.value || converted) return 'Bu çizim için alarm kurulamıyor'
+      // Eğik çizgide alarm, çizginin son mumdaki seviyesine kurulur (seviye sonradan kendiliğinden güncellenmez)
+      const sloped = b?.value !== undefined && b.timestamp && a.timestamp && b.timestamp !== a.timestamp && b.value !== a.value && at
+      const level = sloped ? a.value + ((b.value! - a.value) * (at - a.timestamp!)) / (b.timestamp! - a.timestamp!) : a.value
+      useAlerts.getState().add({ symbol, tf: alertTf(tf), op: 'AND', conds: [{ kind: 'touch', value: +level.toPrecision(6) }], notify: { app: true, tg: true } })
+      return `Alarm kuruldu: ${fmt(level)}${sloped ? ' (çizginin bugünkü seviyesi)' : ''}`
+    },
+    list: () => [...ids.current].flatMap((id) => infoOf(id) ?? []),
   }
 
   const internal = () => chart.current as unknown as ChartInternal | null
@@ -135,6 +208,17 @@ export default function ChartPane({ index }: { index: number }) {
     const d = (range * f - range) / 2
     const [realFrom, realTo] = [y.convertToRealValue(from - d), y.convertToRealValue(to + d)]
     y.setRange({ from: from - d, to: to + d, range: range * f, realFrom, realTo, realRange: realTo - realFrom })
+    internal()?.adjustPaneViewport(false, true, true, true)
+  }
+  /** Fiyat eksenini `dy` piksel kadar kaydırır (ölçek değişmez); otomatik ölçekleme kapanır, "Oto" ile geri gelir. */
+  const panPrice = (dy: number) => {
+    const y = yAxis()
+    const h = chart.current?.getSize('candle_pane', DomPosition.Main)?.height
+    if (!y || !h) return
+    const { from, to, range } = y.getRange()
+    const d = (range * dy) / h
+    const [realFrom, realTo] = [y.convertToRealValue(from + d), y.convertToRealValue(to + d)]
+    y.setRange({ from: from + d, to: to + d, range, realFrom, realTo, realRange: realTo - realFrom })
     internal()?.adjustPaneViewport(false, true, true, true)
   }
   const autoPrice = () => {
@@ -193,6 +277,8 @@ export default function ChartPane({ index }: { index: number }) {
     if (!c) return
     restoring.current = true
     ids.current.clear()
+    hiddenIds.current.clear()
+    setSel(null)
     c.removeOverlay({ groupId: GROUP })
     loadDrawings(symRef.current).forEach((d) => create(d as Partial<OverlayCreate> & { name: string }))
     restoring.current = false
@@ -231,6 +317,7 @@ export default function ChartPane({ index }: { index: number }) {
     const host = el.current!.parentElement!
     let pinch: { dist: number } | null = null
     let swallow = false
+    let pan: { y: number; on: boolean; inMain: boolean } | null = null
     const span = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY)
     const onTouch = (e: TouchEvent) => {
       if (e.touches.length === 2) {
@@ -246,6 +333,17 @@ export default function ChartPane({ index }: { index: number }) {
         return
       }
       pinch = null
+      // Tek parmak: yatay kaydırmayı kütüphane yapar; dikey hareket fiyat ekseninde serbest kaydırmaya çevrilir.
+      // Çizim yapılırken veya bir çizim seçiliyken devreye girmez.
+      const t = e.touches[0]
+      if (e.type === 'touchstart' && t) pan = { y: t.clientY, on: false, inMain: t.clientY - el.current!.getBoundingClientRect().top < (c.getSize('candle_pane', DomPosition.Main)?.height ?? 0) }
+      else if (e.type === 'touchmove' && t && pan?.inMain && !swallow && !drawing.current && !selRef.current) {
+        const dy = t.clientY - pan.y
+        if (pan.on || Math.abs(dy) > PAN_START) {
+          panPrice(pan.on ? dy : dy - Math.sign(dy) * PAN_START)
+          pan = { ...pan, y: t.clientY, on: true }
+        }
+      } else if (e.touches.length === 0) pan = null
       if (e.touches.length === 0) swallow = false
       else if (swallow && e.type === 'touchmove') {
         e.preventDefault()
@@ -281,6 +379,7 @@ export default function ChartPane({ index }: { index: number }) {
         c.scrollToRealTime()
         autoPrice()
       },
+      tree: () => setTree(true),
       undo: () => {
         const last = [...ids.current].at(-1)
         const o = last ? c.getOverlayById(last) : null
@@ -563,7 +662,8 @@ export default function ChartPane({ index }: { index: number }) {
   }, [pineScripts, pineDraft, symbol, tf, ccy, status])
 
   useEffect(() => {
-    chart.current?.overrideOverlay({ groupId: GROUP, visible, mode: magnet ? OverlayMode.WeakMagnet : OverlayMode.Normal })
+    chart.current?.overrideOverlay({ groupId: GROUP, mode: magnet ? OverlayMode.WeakMagnet : OverlayMode.Normal })
+    ids.current.forEach((id) => chart.current?.overrideOverlay({ id, visible: visible && !hiddenIds.current.has(id) }))
   }, [visible, magnet])
 
   const onClick = () => {
@@ -671,6 +771,8 @@ export default function ChartPane({ index }: { index: number }) {
             </div>
           )
         })}
+        {sel && infoOf(sel) && <DrawingMenu info={infoOf(sel)!} ops={drawingOps} onClose={() => setSel(null)} />}
+        {tree && <ObjectTree ops={drawingOps} onClose={() => setTree(false)} />}
         {brush && (
           <canvas
             className="absolute inset-0 z-20 w-full h-full cursor-crosshair" style={{ touchAction: 'none' }}

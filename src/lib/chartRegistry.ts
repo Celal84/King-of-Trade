@@ -14,6 +14,8 @@ export interface PaneApi {
   /** Zaman dilimini ayarlar ve son `ms` süreyi ekrana sığdırır. */
   fit: (ms: number, tf: Timeframe) => void
   undo: () => void
+  /** Nesne ağacını açar. */
+  tree: () => void
   redo: () => void
   goTo: (timestamp: number) => void
   screenshot: () => void
