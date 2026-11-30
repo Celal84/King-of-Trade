@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Play, Trash2 } from 'lucide-react'
 import { useApp } from '../store/app'
+import PositionSizer from './PositionSizer'
 import { paneApis } from '../lib/chartRegistry'
 import { displayName } from '../data/symbols'
 import { fmt } from '../lib/candles'
@@ -39,7 +40,7 @@ function RuleRow({ label, rule, onChange }: { label: string; rule: Rule; onChang
   )
 }
 
-export default function StrategyTester() {
+function Tester() {
   const { panes, active, tf } = useApp()
   const [entry, setEntry] = useState(DEFAULT_ENTRY)
   const [exit, setExit] = useState<Rule | null>(null)
@@ -102,6 +103,20 @@ export default function StrategyTester() {
           </ul>
         </>
       )}
+    </div>
+  )
+}
+
+/** Strateji sekmesi: kural testi ve pozisyon büyüklüğü / işlem planı. */
+export default function StrategyTester() {
+  const [mode, setMode] = useState<'test' | 'size'>('test')
+  return (
+    <div>
+      <div className="flex border-b border-line">
+        <button className={`tab flex-1 ${mode === 'test' ? 'tab-on' : ''}`} onClick={() => setMode('test')}>Strateji Testi</button>
+        <button className={`tab flex-1 ${mode === 'size' ? 'tab-on' : ''}`} onClick={() => setMode('size')}>Pozisyon ve Risk</button>
+      </div>
+      {mode === 'test' ? <Tester /> : <PositionSizer />}
     </div>
   )
 }
