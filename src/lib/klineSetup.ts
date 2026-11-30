@@ -45,7 +45,23 @@ const label = (x: number, y: number, text: string, bg: string, baseline = 'botto
   styles: { color: '#fff', size: 11, backgroundColor: bg, borderSize: 0, paddingLeft: 4, paddingRight: 4, paddingTop: 2, paddingBottom: 2 },
 })
 
+/** Çizgiyi (a→b) seçilen yönlerde grafik kenarına kadar uzatır; sol/sağ, noktaların ekrandaki konumuna göredir. */
+function extendLine(a: Coordinate, b: Coordinate, width: number, left: boolean, right: boolean): Coordinate[] {
+  const [p, q] = a.x <= b.x ? [a, b] : [b, a]
+  if (p.x === q.x) return [p, q]
+  const at = (x: number) => ({ x, y: p.y + ((q.y - p.y) * (x - p.x)) / (q.x - p.x) })
+  return [left ? at(0) : p, right ? at(width) : q]
+}
+
 const SHAPES: OverlayTemplate[] = [
+  {
+    // Trend çizgisi: kütüphanedeki aynı adlı aracın yerine geçer; extendData { l, r } ile sola/sağa uzatılır
+    name: 'segment', totalStep: 3, ...shape,
+    createPointFigures: ({ coordinates: [a, b], bounding, overlay }) => {
+      const e = (overlay.extendData ?? {}) as { l?: boolean; r?: boolean }
+      return b ? { type: 'line', attrs: { coordinates: extendLine(a, b, bounding.width, !!e.l, !!e.r) } } : []
+    },
+  },
   {
     name: 'kotRect', totalStep: 3, ...shape,
     createPointFigures: ({ coordinates: [a, b] }) => (b ? poly([a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }]) : []),
