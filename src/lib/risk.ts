@@ -70,12 +70,14 @@ export interface GateInput {
   /** Bu semboldeki mevcut pozisyon değeri ve diğer pozisyonların stopa kadarki toplam riski (TL). */
   heldValue: number; openRisk: number
   rules: Rules; tripped: string[]; lastLossAt?: number; now?: number
+  /** Piyasa sekmesinde son hesaplanan duruş; yoksa değerlendirilmez. */
+  posture?: { stance: string; ceiling: [number, number]; blocked: boolean }
 }
 const pc = (v: number) => `%${v.toFixed(1).replace('.', ',')}`
 
 /** İşlem öncesi disiplin kapısı: plansız, aşırı büyük, devre kesiciye takılan veya zarar sonrası aceleyle açılan alışları işaretler.
  *  `ok: null` = sermaye bilinmediği için değerlendirilemedi. */
-export function gate({ equity, qty, price, stop, heldValue, openRisk, rules, tripped, lastLossAt, now = Date.now() }: GateInput): Check[] {
+export function gate({ equity, qty, price, stop, heldValue, openRisk, rules, tripped, lastLossAt, posture, now = Date.now() }: GateInput): Check[] {
   const hasStop = stop !== undefined && stop > 0 && stop < price
   const risk = hasStop ? (price - stop!) * qty : 0
   const known = equity > 0
@@ -87,6 +89,7 @@ export function gate({ equity, qty, price, stop, heldValue, openRisk, rules, tri
     { label: `Pozisyon payı ≤ ${pc(rules.share)}`, ok: known ? sharePct <= rules.share + 1e-9 : null, detail: known ? `Bu hisse portföyün ${pc(sharePct)}’i olacak` : na },
     { label: `Toplam açık risk ≤ ${pc(rules.heat)}`, ok: !known || !hasStop ? null : heatPct <= rules.heat + 1e-9, detail: !known ? na : hasStop ? `Tüm pozisyonların stopa kadarki riski ${pc(heatPct)}` : 'Stop olmadan hesaplanamaz' },
     { label: 'Devre kesici kapalı', ok: tripped.length === 0, detail: tripped.join('; ') || 'Kayıp sınırları aşılmadı' },
+    { label: 'Piyasa duruşu alıma uygun', ok: posture ? !posture.blocked : null, detail: posture ? `${posture.stance} (önerilen hisse oranı %${posture.ceiling[0]}–${posture.ceiling[1]})` : 'Piyasa → Duruş sekmesi açılınca değerlendirilir' },
     { label: 'Zarar sonrası 24 saat geçti', ok: !(lastLossAt && now - lastLossAt < DAY), detail: lastLossAt && now - lastLossAt < DAY ? 'Son 24 saatte zararına satış var; intikam işlemi olabilir' : 'Yakın zamanda zararlı satış yok' },
   ]
 }

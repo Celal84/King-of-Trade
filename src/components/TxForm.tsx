@@ -8,6 +8,7 @@ import { displayName, getSymbol } from '../data/symbols'
 import { fmt } from '../lib/candles'
 import { breaker, gate, lastLoss } from '../lib/risk'
 import { equityOf, openRows } from '../lib/heat'
+import { lastPosture } from '../lib/posture'
 
 export const SETUPS = ['Kırılım', 'VCP', 'Geri çekilme', 'Momentum', 'Bilanço', 'Temettü / değer', 'Diğer']
 export const EXITS = ['Hedefe ulaştı', 'Stop oldu', 'Tez bozuldu', 'Süre doldu', 'Daha iyi fırsat', 'Diğer']
@@ -46,7 +47,7 @@ export default function TxForm({ draft, onClose }: { draft: TxDraft; onClose: ()
     const fx = getSymbol(symbol).currency === 'TRY' ? 1 : prices['USDTRY=X']?.price ?? 0
     return gate({
       equity, qty: q * fx, price: p, stop: st > 0 ? st : undefined, heldValue: rows.find((r) => r.symbol === symbol)?.value ?? 0,
-      openRisk: rows.reduce((a, r) => a + r.risk, 0), rules, tripped: breaker(txs, equity, limits).tripped, lastLossAt: lastLoss(txs),
+      openRisk: rows.reduce((a, r) => a + r.risk, 0), rules, tripped: breaker(txs, equity, limits).tripped, lastLossAt: lastLoss(txs), posture: lastPosture(),
     })
   }, [side, editing, symbol, q, p, st, txs, prices, cash, rules, limits])
   const failed = checks.filter((c) => c.ok === false)
