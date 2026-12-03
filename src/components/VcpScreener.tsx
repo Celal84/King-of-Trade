@@ -4,10 +4,28 @@ import { useApp } from '../store/app'
 import { INDEX_LIST, INDEX_MEMBERS } from '../data/symbols'
 import { scanVcp, type VcpRow } from '../lib/vcp'
 import { fmt } from '../lib/candles'
+import { plan } from '../lib/risk'
+import { equityOf, openRows } from '../lib/heat'
+import { usePortfolio } from '../store/portfolio'
+import { useAlerts } from '../store/alerts'
 
 /** Minervini VCP taraması: yükseliş trendinde, geri çekilmeleri daralan ve kırılım noktasına yakın hisseler. */
 export default function VcpScreener({ onPick }: { onPick?: () => void }) {
   const setSymbol = useApp((s) => s.setSymbol)
+  const [open, setOpen] = useState<string | null>(null)
+  const [msg, setMsg] = useState('')
+  /** Kırılım planı: giriş pivotun hemen üstü, stop son daralmanın dibi (en çok %8 aşağıda), miktar disiplin kurallarından. */
+  const planOf = (r: VcpRow) => {
+    const { txs, cash, rules } = usePortfolio.getState()
+    const entry = +(r.pivot * 1.002).toFixed(2)
+    const stop = +(entry * (1 - Math.min(8, Math.max(3, r.pulls[r.pulls.length - 1] ?? 8)) / 100)).toFixed(2)
+    const equity = equityOf(openRows(txs, useApp.getState().prices), cash)
+    return { entry, stop, equity, p: plan({ equity, riskPct: rules.risk, entry, stop, maxSharePct: rules.share }) }
+  }
+  const alarm = (r: VcpRow, entry: number) => {
+    useAlerts.getState().add({ symbol: `${r.code}.IS`, tf: '1d', op: 'AND', conds: [{ kind: 'price_above', value: entry }], notify: { app: true, tg: true }, message: `${r.code} pivot kırılımı ${fmt(entry)}` })
+    setMsg(`${r.code}: kırılım alarmı kuruldu`)
+  }
   const [group, setGroup] = useState('XU100')
   const [rows, setRows] = useState<VcpRow[] | null>(null)
   const [progress, setProgress] = useState('')
@@ -42,7 +60,22 @@ export default function VcpScreener({ onPick }: { onPick?: () => void }) {
             <div className="flex gap-2 text-[10px] text-mute tabular-nums">
               <span>Daralma: {r.pulls.map((p) => `%${fmt(p, 0)}`).join(' → ')}</span>
               <span>Hacim {fmt(r.volRatio, 2)}×</span><span>Yıllık {r.perfY >= 0 ? '+' : ''}{fmt(r.perfY, 0)}%</span><span className="ml-auto">Puan {r.score}</span>
+              <button className="underline text-acc" onClick={(e) => (e.stopPropagation(), setMsg(''), setOpen(open === r.code ? null : r.code))}>İşlem planı</button>
             </div>
+            {open === r.code && (() => {
+              const { entry, stop, equity, p } = planOf(r)
+              return (
+                <div className="mt-1 p-2 rounded bg-line/40 space-y-1 cursor-default" onClick={(e) => e.stopPropagation()}>
+                  <div className="tabular-nums">Giriş <b>{fmt(entry)}</b> · Stop <b className="text-down">{fmt(stop)}</b> ({fmt((1 - stop / entry) * 100, 1)}%) · Hedef 2R <b className="text-up">{fmt(entry + 2 * (entry - stop))}</b></div>
+                  <div className="text-mute">{p ? `Miktar ${fmt(p.shares, 0)} adet · tutar ${fmt(p.cost, 0)} ₺ · risk ${fmt(p.risk, 0)} ₺${p.note ? ` · ${p.note}` : ''}` : equity > 0 ? 'Miktar hesaplanamadı.' : 'Miktar için Portföy sekmesinde nakit veya pozisyon girin.'}</div>
+                  <div className="flex gap-1">
+                    <button className="btn h-7 border border-line" onClick={() => alarm(r, entry)}>Kırılım alarmı kur</button>
+                    <button className="btn h-7 border border-line" onClick={() => useApp.getState().set({ txForm: { symbol: `${r.code}.IS`, side: 'buy', price: entry, stop, target: +(entry + 2 * (entry - stop)).toFixed(2), setup: 'VCP' } })}>Portföye ekle</button>
+                  </div>
+                  {msg && <p className="text-up">{msg}</p>}
+                </div>
+              )
+            })()}
           </li>
         ))}
         {rows && rows.length > 0 && <li className="p-2 text-[10px] text-mute">Pivot: tabandaki son tepe; üstünde hacimli kapanış kırılım sayılır. Hacim oranı son 10 günün 50 güne oranıdır (düşük olması olumlu). Bilgi amaçlıdır.</li>}
