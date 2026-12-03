@@ -4,13 +4,14 @@ import Modal from './Modal'
 import Heatmap from './Heatmap'
 import News from './News'
 import MarketHealth from './MarketHealth'
+import Posture from './Posture'
 import { useApp } from '../store/app'
 import { INDEX_LIST, INDEX_MEMBERS, getSymbol } from '../data/symbols'
 import { RATES, bistAll, getCalendar, getRates, type CalendarRow, type StockRow } from '../lib/marketData'
 import { fmt, fmtBig } from '../lib/candles'
 
-type Tab = 'sum' | 'health' | 'map' | 'cal' | 'news' | 'fx'
-const TABS: [Tab, string][] = [['sum', 'Özet'], ['health', 'Sağlık'], ['map', 'Harita'], ['cal', 'Takvim'], ['news', 'Haberler'], ['fx', 'Çevirici']]
+type Tab = 'sum' | 'posture' | 'health' | 'map' | 'cal' | 'news' | 'fx'
+const TABS: [Tab, string][] = [['sum', 'Özet'], ['posture', 'Duruş'], ['health', 'Sağlık'], ['map', 'Harita'], ['cal', 'Takvim'], ['news', 'Haberler'], ['fx', 'Çevirici']]
 const STRIP = ['XU100.IS', 'XU030.IS', 'XBANK.IS', 'USDTRY=X', 'EURTRY=X', 'GAUTRY', 'GC=F', 'BZ=F']
 const signed = (v: number) => `${v >= 0 ? '+' : ''}${fmt(v, 2)}%`
 const tone = (v: number) => (v >= 0 ? 'text-up' : 'text-down')
@@ -206,7 +207,7 @@ export default function Market({ onPick }: { onPick?: () => void }) {
         {needRows && err && !rows ? <p className="p-3 text-xs text-down">Piyasa verisi alınamadı.</p>
           : needRows && !rows ? <p className="p-3 text-xs text-mute">Yükleniyor…</p>
             : tab === 'sum' ? <Summary rows={rows!} onPick={pick} /> : tab === 'map' ? <MapTab rows={rows!} onPick={pick} />
-              : tab === 'health' ? <MarketHealth /> : tab === 'cal' ? <CalendarTab onPick={pick} /> : tab === 'news' ? <News /> : <Converter />}
+              : tab === 'posture' ? <Posture /> : tab === 'health' ? <MarketHealth /> : tab === 'cal' ? <CalendarTab onPick={pick} /> : tab === 'news' ? <News /> : <Converter />}
       </div>
     </div>
   )
