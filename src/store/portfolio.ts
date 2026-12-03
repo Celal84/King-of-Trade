@@ -1,8 +1,15 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import type { BreakerLimits } from '../lib/risk'
+import type { BreakerLimits, Rules } from '../lib/risk'
 
-export interface Tx { id: string; symbol: string; side: 'buy' | 'sell'; qty: number; price: number; date: number; note?: string }
+export interface Tx { id: string; symbol: string; side: 'buy' | 'sell'; qty: number; price: number; date: number; note?: string
+  /** İşlem planı (alışta): stop, hedef, kurulum türü, gerekçe ve gözden geçirme tarihi. */
+  stop?: number; target?: number; setup?: string; reason?: string; review?: number
+  /** Satışta çıkış nedeni. */
+  exit?: string
+  /** Kaydedilirken göz ardı edilen işlem öncesi uyarılar. */
+  overrides?: string[]
+}
 export interface Position { symbol: string; qty: number; avg: number; cost: number; realized: number; since: number }
 
 interface PortfolioState {
@@ -16,6 +23,9 @@ interface PortfolioState {
   /** Devre kesici sınırları (%, %, adet). */
   limits: BreakerLimits
   setLimits: (l: Partial<BreakerLimits>) => void
+  /** İşlem disiplini kuralları (%). */
+  rules: Rules
+  setRules: (r: Partial<Rules>) => void
 }
 
 export const usePortfolio = create<PortfolioState>()(
@@ -32,6 +42,8 @@ export const usePortfolio = create<PortfolioState>()(
       setCash: (cash) => set({ cash }),
       limits: { week: 5, month: 10, streak: 3 },
       setLimits: (l) => set((s) => ({ limits: { ...s.limits, ...l } })),
+      rules: { risk: 1, heat: 6, share: 25 },
+      setRules: (r) => set((s) => ({ rules: { ...s.rules, ...r } })),
     }),
     { name: 'kot:pf' },
   ),
@@ -57,4 +69,18 @@ export function positionsOf(txs: Tx[]): Position[] {
     map.set(t.symbol, p)
   }
   return [...map.values()]
+}
+
+export interface Thesis { symbol: string; txId: string; stop?: number; target?: number; setup?: string; reason?: string; review?: number }
+/** Açık pozisyonların işlem planı: pozisyon açıldığından beri girilen alışlardaki en güncel plan alanları. */
+export function thesesOf(txs: Tx[]): Map<string, Thesis> {
+  const out = new Map<string, Thesis>()
+  for (const p of positionsOf(txs)) {
+    if (!(p.qty > 0)) continue
+    const buys = txs.filter((t) => t.symbol === p.symbol && t.side === 'buy' && t.date >= p.since).sort((a, b) => a.date - b.date)
+    const th: Thesis = { symbol: p.symbol, txId: buys[buys.length - 1]?.id ?? '' }
+    for (const t of buys) for (const k of ['stop', 'target', 'setup', 'reason', 'review'] as const) if (t[k] !== undefined) (th[k] as unknown) = t[k]
+    out.set(p.symbol, th)
+  }
+  return out
 }

@@ -62,3 +62,49 @@ export function breaker(txs: Tx[], equity: number, limits: BreakerLimits, now = 
   ]
   return { week, month, streak, tripped }
 }
+
+export interface Rules { risk: number; heat: number; share: number }
+export interface Check { label: string; ok: boolean | null; detail: string }
+export interface GateInput {
+  equity: number; qty: number; price: number; stop?: number
+  /** Bu semboldeki mevcut pozisyon değeri ve diğer pozisyonların stopa kadarki toplam riski (TL). */
+  heldValue: number; openRisk: number
+  rules: Rules; tripped: string[]; lastLossAt?: number; now?: number
+}
+const pc = (v: number) => `%${v.toFixed(1).replace('.', ',')}`
+
+/** İşlem öncesi disiplin kapısı: plansız, aşırı büyük, devre kesiciye takılan veya zarar sonrası aceleyle açılan alışları işaretler.
+ *  `ok: null` = sermaye bilinmediği için değerlendirilemedi. */
+export function gate({ equity, qty, price, stop, heldValue, openRisk, rules, tripped, lastLossAt, now = Date.now() }: GateInput): Check[] {
+  const hasStop = stop !== undefined && stop > 0 && stop < price
+  const risk = hasStop ? (price - stop!) * qty : 0
+  const known = equity > 0
+  const [riskPct, sharePct, heatPct] = known ? [(risk / equity) * 100, ((heldValue + qty * price) / equity) * 100, ((openRisk + risk) / equity) * 100] : [0, 0, 0]
+  const na = 'Nakit bakiyesi veya portföy girilmediği için hesaplanamadı'
+  return [
+    { label: 'İşlem planı (stop) var', ok: hasStop, detail: hasStop ? `Stop ${stop}` : 'Giriş fiyatının altında bir stop girin' },
+    { label: `İşlem riski ≤ ${pc(rules.risk)}`, ok: !known || !hasStop ? null : riskPct <= rules.risk + 1e-9, detail: !known ? na : hasStop ? `Sermayenin ${pc(riskPct)}’i riske ediliyor` : 'Stop olmadan hesaplanamaz' },
+    { label: `Pozisyon payı ≤ ${pc(rules.share)}`, ok: known ? sharePct <= rules.share + 1e-9 : null, detail: known ? `Bu hisse portföyün ${pc(sharePct)}’i olacak` : na },
+    { label: `Toplam açık risk ≤ ${pc(rules.heat)}`, ok: !known || !hasStop ? null : heatPct <= rules.heat + 1e-9, detail: !known ? na : hasStop ? `Tüm pozisyonların stopa kadarki riski ${pc(heatPct)}` : 'Stop olmadan hesaplanamaz' },
+    { label: 'Devre kesici kapalı', ok: tripped.length === 0, detail: tripped.join('; ') || 'Kayıp sınırları aşılmadı' },
+    { label: 'Zarar sonrası 24 saat geçti', ok: !(lastLossAt && now - lastLossAt < DAY), detail: lastLossAt && now - lastLossAt < DAY ? 'Son 24 saatte zararına satış var; intikam işlemi olabilir' : 'Yakın zamanda zararlı satış yok' },
+  ]
+}
+
+/** Son zararlı satışın zamanı. */
+export function lastLoss(txs: Tx[]): number | undefined {
+  const avg = new Map<string, { qty: number; cost: number }>()
+  let at: number | undefined
+  for (const t of [...txs].sort((a, b) => a.date - b.date)) {
+    const p = avg.get(t.symbol) ?? { qty: 0, cost: 0 }
+    if (t.side === 'buy') [p.qty, p.cost] = [p.qty + t.qty, p.cost + t.qty * t.price]
+    else if (p.qty > 0) {
+      const unit = p.cost / p.qty
+      if (t.price < unit) at = t.date
+      const q = Math.min(t.qty, p.qty)
+      ;[p.qty, p.cost] = [p.qty - q, p.cost - unit * q]
+    }
+    avg.set(t.symbol, p)
+  }
+  return at
+}

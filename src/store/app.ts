@@ -30,7 +30,7 @@ export const DEFAULT_LOOK: ChartLook = {
   bg: '#131722', gridColor: '#1f2430', axisText: '#787b86',
 }
 
-export interface TxDraft { symbol?: string; side?: 'buy' | 'sell'; id?: string }
+export interface TxDraft { symbol?: string; side?: 'buy' | 'sell'; id?: string; price?: number; stop?: number; target?: number; setup?: string }
 
 interface Settings {
   proxyUrl: string
