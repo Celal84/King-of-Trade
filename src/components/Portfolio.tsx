@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { BellPlus, Eye, EyeOff, LineChart, Pencil, Plus, Trash2 } from 'lucide-react'
 import PaperTrading from './PaperTrading'
 import Journal from './Journal'
+import Performance from './Performance'
 import Tick from './Tick'
 import { useApp } from '../store/app'
 import { positionsOf, usePortfolio } from '../store/portfolio'
@@ -134,15 +135,16 @@ function Holdings({ onPick }: { onPick?: () => void }) {
 }
 
 export default function Portfolio({ onPick }: { onPick?: () => void }) {
-  const [mode, setMode] = useState<'real' | 'journal' | 'paper'>('real')
+  const [mode, setMode] = useState<'real' | 'journal' | 'report' | 'paper'>('real')
   return (
     <div>
       <div className="flex border-b border-line">
         <button className={`tab flex-1 ${mode === 'real' ? 'tab-on' : ''}`} onClick={() => setMode('real')}>Portföyüm</button>
         <button className={`tab flex-1 ${mode === 'journal' ? 'tab-on' : ''}`} onClick={() => setMode('journal')}>Günlük</button>
+        <button className={`tab flex-1 ${mode === 'report' ? 'tab-on' : ''}`} onClick={() => setMode('report')}>Rapor</button>
         <button className={`tab flex-1 ${mode === 'paper' ? 'tab-on' : ''}`} onClick={() => setMode('paper')}>Sanal İşlem</button>
       </div>
-      {mode === 'real' ? <Holdings onPick={onPick} /> : mode === 'journal' ? <Journal onPick={onPick} /> : <PaperTrading />}
+      {mode === 'real' ? <Holdings onPick={onPick} /> : mode === 'journal' ? <Journal onPick={onPick} /> : mode === 'report' ? <Performance /> : <PaperTrading />}
     </div>
   )
 }
