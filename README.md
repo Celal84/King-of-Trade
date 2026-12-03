@@ -34,6 +34,7 @@ BIST, Emtia, Döviz ve Sentetik TR pariteleri için açık kaynak finansal termi
 - **Sola / sağa uzat:** trend çizgisine dokununca çıkan çubuktaki ok düğmeleriyle (veya üç nokta menüsünden) çizgi sola, sağa ya da iki yana grafik kenarına kadar uzatılır.
 - **İşlem günlüğü ve disiplin:** alışta stop, hedef, kurulum ve tez kaydı; kaydetmeden önce işlem riski, pozisyon payı, toplam açık risk, devre kesici ve zarar sonrası bekleme kontrolü; Portföy → Günlük sekmesinde açık pozisyonların planı ve R katı; VCP taramasında giriş/stop/hedef ve miktar içeren işlem planı.
 - **Performans raporu:** Portföy → Rapor sekmesinde kapanmış işlemlerden kazanma oranı, beklenti, kâr faktörü, R katları, işlem içi en iyi/en kötü nokta (MFE/MAE); kuruluma, çıkış nedenine ve kurallara uyuma göre döküm; alışkanlık değerlendirmesi.
+- **Hazır strateji taramaları:** Tarama → Hazır Stratejiler sekmesinde momentum patlaması, satış tükenişi (çekiç), bilanço sonrası güç (A–D notu), aşırı uzama uyarısı ve CANSLIM uyarlaması; her adayda puan, gerekçe ve işlem planı.
 - **Sunucu taraflı alarmlar:** fiyat, RSI, günlük % değişim, EMA üstü/altı, EMA/SMA kesişimi, yatay çizgiye dokunma; VE/VEYA ile çoklu koşul. Alarmlar Cloudflare Worker'da saklanır, uygulama kapalıyken de Telegram'a gönderilir.
 - **Çok koşullu tarama:** alan + operatör + değer satırları (ör. F/K < 10, RSI < 30), isimle kaydedilen filtreler.
 - **Bulut senkronu:** listeler, çizimler, şablonlar, tarama filtreleri, Pine scriptleri ve sanal portföy "senkron kodu" ile yedeklenir ve başka cihazda geri yüklenir.
