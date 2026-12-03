@@ -5,6 +5,8 @@ import PositionSizer from './PositionSizer'
 import { paneApis } from '../lib/chartRegistry'
 import { displayName } from '../data/symbols'
 import { fmt } from '../lib/candles'
+import { robustness, type Robust } from '../lib/robust'
+import { MarketRouter } from '../adapters/MarketRouter'
 import { OP_LABEL, SERIES_LABEL, hasParam, reverse, runBacktest, type Operand, type Result, type Rule, type RuleOp, type SeriesType } from '../lib/backtest'
 
 const DEFAULT_ENTRY: Rule = { a: { type: 'ema', n: 20 }, op: '>', b: { type: 'ema', n: 50 } }
@@ -47,17 +49,31 @@ function Tester() {
   const [fee, setFee] = useState(0.2)
   const [res, setRes] = useState<Result | null>(null)
   const [msg, setMsg] = useState('')
+  const [rob, setRob] = useState<Robust | null>(null)
+  const [busy, setBusy] = useState(false)
+  const strategy = () => ({ entry, exit, fee: Number.isFinite(fee) ? fee : 0 })
+  /** Sağlamlık testi: endeks mumları alınabilirse alfa/beta ayrıştırması da eklenir. */
+  const check = async () => {
+    const candles = paneApis.get(active)?.candles() ?? []
+    if (candles.length < 60) return setMsg('Sağlamlık testi için en az 60 mum gerekir.')
+    setBusy(true)
+    const bench = panes[active] === 'XU100.IS' ? undefined : await MarketRouter.getCandles('XU100.IS', tf).catch(() => undefined)
+    setRob(robustness(candles, strategy(), bench))
+    setBusy(false)
+  }
   const run = () => {
     const api = paneApis.get(active)
     const candles = api?.candles() ?? []
     if (candles.length < 30) return setMsg('Grafik verisi henüz yüklenmedi.')
-    const r = runBacktest(candles, { entry, exit, fee: Number.isFinite(fee) ? fee : 0 })
+    const r = runBacktest(candles, strategy())
     setMsg('')
     setRes(r)
+    setRob(null)
     api?.markers(r.trades.flatMap((t) => [{ timestamp: t.inAt, price: t.inPrice, buy: true }, ...(t.open ? [] : [{ timestamp: t.outAt, price: t.outPrice, buy: false }])]))
   }
   const clear = () => {
     setRes(null)
+    setRob(null)
     paneApis.get(active)?.markers([])
   }
   const stat = (label: string, value: string, cls = '') => (
@@ -92,6 +108,21 @@ function Tester() {
             {stat('İşlem sayısı', String(res.trades.length))}
             {stat('Mum sayısı', String(res.bars))}
           </div>
+          <button className="btn border border-line w-full justify-center" disabled={busy} onClick={check}>{busy ? 'Hesaplanıyor…' : 'Sağlamlık testi yap'}</button>
+          {rob && (
+            <section className="p-2 rounded border border-line space-y-1" aria-label="Sağlamlık testi">
+              <div className="flex items-baseline gap-2"><b className={`text-2xl tabular-nums ${rob.score >= 55 ? 'text-up' : rob.score >= 35 ? 'text-yellow-400' : 'text-down'}`}>{rob.score}</b><span className="text-mute">/ 100</span><span className="ml-auto text-right">{rob.verdict}</span></div>
+              <dl className="divide-y divide-line">
+                {rob.parts.map((x) => (
+                  <div key={x.name} className="py-1"><div className="flex gap-2"><dt className="flex-1">{x.name}</dt><dd className="tabular-nums text-right">{x.value}</dd><dd className="w-10 text-right tabular-nums text-mute">{fmt(x.points, 0)}/{x.max}</dd></div><p className="text-[10px] text-mute">{x.note}</p></div>
+                ))}
+              </dl>
+              {rob.edge && (
+                <p className="pt-1 border-t border-line">BIST 100’e göre: beta <b className="tabular-nums">{fmt(rob.edge.beta, 2)}</b>, endeksle açıklanmayan getiri (alfa) <b className={`tabular-nums ${tone(rob.edge.alpha)}`}>{pct(rob.edge.alpha)}</b>, t değeri <b className="tabular-nums">{fmt(rob.edge.t, 2)}</b>.
+                  <span className="block text-[10px] text-mute">{Math.abs(rob.edge.t) >= 2 ? 'Alfa istatistiksel olarak anlamlı (|t| ≥ 2).' : 'Alfa istatistiksel olarak anlamlı değil (|t| < 2): getiri büyük ölçüde endeks hareketinden geliyor olabilir.'}</span></p>
+              )}
+            </section>
+          )}
           <ul className="divide-y divide-line">
             {res.trades.slice(-100).reverse().map((t) => (
               <li key={t.inAt} className="flex justify-between py-1 tabular-nums">

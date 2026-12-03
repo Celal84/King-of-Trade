@@ -36,6 +36,7 @@ BIST, Emtia, Döviz ve Sentetik TR pariteleri için açık kaynak finansal termi
 - **Performans raporu:** Portföy → Rapor sekmesinde kapanmış işlemlerden kazanma oranı, beklenti, kâr faktörü, R katları, işlem içi en iyi/en kötü nokta (MFE/MAE); kuruluma, çıkış nedenine ve kurallara uyuma göre döküm; alışkanlık değerlendirmesi.
 - **Hazır strateji taramaları:** Tarama → Hazır Stratejiler sekmesinde momentum patlaması, satış tükenişi (çekiç), bilanço sonrası güç (A–D notu), aşırı uzama uyarısı ve CANSLIM uyarlaması; her adayda puan, gerekçe ve işlem planı.
 - **Piyasa duruşu:** Piyasa → Duruş sekmesinde önerilen hisse oranı, tepe riski puanı, yükseliş trendindeki hisse oranı, sektör rotasyonu, güçlü/zayıf temalar ve makro göstergeler; sonuç işlem öncesi kontrole de yansır.
+- **Strateji sağlamlık testi:** test sonucunun altındaki düğmeyle parametre duyarlılığı, maliyet stresi, dönemlere bölme, işlem sayısı ve getiri/düşüş oranından 0–100 güven puanı; BIST 100’e göre beta, alfa ve t değeri.
 - **Sunucu taraflı alarmlar:** fiyat, RSI, günlük % değişim, EMA üstü/altı, EMA/SMA kesişimi, yatay çizgiye dokunma; VE/VEYA ile çoklu koşul. Alarmlar Cloudflare Worker'da saklanır, uygulama kapalıyken de Telegram'a gönderilir.
 - **Çok koşullu tarama:** alan + operatör + değer satırları (ör. F/K < 10, RSI < 30), isimle kaydedilen filtreler.
 - **Bulut senkronu:** listeler, çizimler, şablonlar, tarama filtreleri, Pine scriptleri ve sanal portföy "senkron kodu" ile yedeklenir ve başka cihazda geri yüklenir.
