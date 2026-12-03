@@ -9,6 +9,8 @@ import { atr, breaker, kelly, plan } from '../lib/risk'
 import { fmt } from '../lib/candles'
 
 const num = (v: string) => parseFloat(v.replace(',', '.'))
+/** VİOP sözleşme türleri ve 1 birim fiyat hareketinin TL karşılığı (genel değerler; kullanıcı değiştirebilir). */
+const FUTURES: [string, number][] = [['Pay vadeli (100 pay)', 100], ['BIST 30 endeks', 10], ['Dolar/TL (1.000 $)', 1000], ['Euro/TL (1.000 €)', 1000], ['Gram altın TL', 1], ['Diğer', 1]]
 
 /** Pozisyon büyüklüğü ve işlem planı: sermaye, risk ve stop'tan lot sayısı, hedefler ve portföy riski. */
 export default function PositionSizer() {
@@ -46,6 +48,12 @@ export default function PositionSizer() {
   const p = plan({ equity: eq, riskPct: num(risk), entry: e, stop: s, maxSharePct: num(cap) })
   const half = kelly(num(win), num(ratio)) / 2
   const guard = breaker(txs, value, limits)
+  const [fk, setFk] = useState(FUTURES[0][0])
+  const [fm, setFm] = useState(String(FUTURES[0][1]))
+  const [fe, setFe] = useState('')
+  const [fs, setFs] = useState('')
+  const dist = Math.abs(num(fe) - num(fs))
+  const fut = dist > 0 && num(fm) > 0 && eq > 0 ? { per: dist * num(fm), n: Math.floor(((eq * num(risk)) / 100) / (dist * num(fm))), notional: num(fe) * num(fm) } : undefined
   const alarms = () => {
     if (!p) return
     const base = { symbol, tf: '1d' as const, op: 'AND' as const, notify: { app: true, tg: true } }
@@ -95,6 +103,20 @@ export default function PositionSizer() {
         <h4 className="font-semibold text-mute uppercase text-[10px] tracking-wide">Kelly ölçütü</h4>
         <div className="grid grid-cols-2 gap-2">{field('Kazanma oranı %', win, setWin)}{field('Ort. kazanç / kayıp', ratio, setRatio)}</div>
         <p className="text-mute">Yarım Kelly: işlem başına sermayenin <b className="text-txt">%{fmt(half, 1)}</b>’i. Strateji sekmesindeki test sonuçlarını girebilirsiniz.</p>
+      </section>
+      <section className="pt-2 border-t border-line space-y-2" aria-label="VİOP sözleşme adedi">
+        <h4 className="font-semibold text-mute uppercase text-[10px] tracking-wide">VİOP sözleşme adedi</h4>
+        <div className="grid grid-cols-2 gap-2">
+          <label className="space-y-1"><span className="text-mute">Sözleşme türü</span>
+            <select className="inp" value={fk} aria-label="Sözleşme türü" onChange={(x) => (setFk(x.target.value), setFm(String(FUTURES.find((f) => f[0] === x.target.value)?.[1] ?? 1)))}>{FUTURES.map(([n]) => <option key={n}>{n}</option>)}</select>
+          </label>
+          {field('Çarpan (1 birim fiyat = ₺)', fm, setFm)}
+          {field('Giriş fiyatı', fe, setFe)}
+          {field('Stop fiyatı', fs, setFs)}
+        </div>
+        {fut ? <p>Sözleşme başı risk <b className="tabular-nums text-down">{fmt(fut.per, 2)} ₺</b> · alınabilecek <b className="tabular-nums text-sm">{fut.n} sözleşme</b> · toplam risk <b className="tabular-nums">{fmt(fut.n * fut.per, 0)} ₺</b> · sözleşme büyüklüğü {fmt(fut.notional, 0)} ₺{fut.n === 0 ? ' — bu stop mesafesinde tek sözleşme bile risk sınırını aşıyor.' : ''}</p>
+          : <p className="text-mute">Giriş ve stop fiyatını girin (uzun veya kısa yön olabilir).</p>}
+        <p className="text-[10px] text-mute">Risk yüzdesi ve sermaye yukarıdaki alanlardan alınır. Çarpanlar genel değerlerdir ve değişebilir; işlemden önce aracı kurumunuzun sözleşme özelliklerinden doğrulayın.</p>
       </section>
       <p className="text-[10px] text-mute">Sermaye boş bırakılırsa portföy değeri ({fmt(value, 0)} ₺) kullanılır. Hesaplar bilgi amaçlıdır.</p>
     </div>
