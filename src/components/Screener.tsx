@@ -7,6 +7,7 @@ import { fmt, fmtBig } from '../lib/candles'
 import type { Universe } from '../types'
 import VcpScreener from './VcpScreener'
 import SetupScreener from './SetupScreener'
+import PairScreener from './PairScreener'
 import ScreenerFilters, { METRICS, passes } from './ScreenerFilters'
 import type { ScanRule } from '../store/app'
 
@@ -22,15 +23,16 @@ const RULE_PRESETS: [string, string, ScanRule[]][] = [
 const LIMIT = 150
 
 export default function Screener({ onPick }: { onPick?: () => void }) {
-  const [mode, setMode] = useState<'filter' | 'vcp' | 'setup'>('filter')
+  const [mode, setMode] = useState<'filter' | 'vcp' | 'setup' | 'pair'>('filter')
   return (
     <div className="flex flex-col h-full min-h-0 text-xs">
       <div className="flex border-b border-line shrink-0">
         <button className={`tab flex-1 ${mode === 'filter' ? 'tab-on' : ''}`} onClick={() => setMode('filter')}>Filtre</button>
         <button className={`tab flex-1 ${mode === 'vcp' ? 'tab-on' : ''}`} onClick={() => setMode('vcp')}>VCP</button>
-        <button className={`tab flex-1 ${mode === 'setup' ? 'tab-on' : ''}`} onClick={() => setMode('setup')}>Hazır Stratejiler</button>
+        <button className={`tab flex-1 ${mode === 'setup' ? 'tab-on' : ''}`} onClick={() => setMode('setup')}>Stratejiler</button>
+        <button className={`tab flex-1 ${mode === 'pair' ? 'tab-on' : ''}`} onClick={() => setMode('pair')}>Çiftler</button>
       </div>
-      {mode === 'filter' ? <BistScreener onPick={onPick} /> : mode === 'vcp' ? <VcpScreener onPick={onPick} /> : <SetupScreener onPick={onPick} />}
+      {mode === 'filter' ? <BistScreener onPick={onPick} /> : mode === 'vcp' ? <VcpScreener onPick={onPick} /> : mode === 'setup' ? <SetupScreener onPick={onPick} /> : <PairScreener onPick={onPick} />}
     </div>
   )
 }

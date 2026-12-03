@@ -1,4 +1,5 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { dividendWatch, type DivWatch } from '../lib/dividendWatch'
 import { LineChart, Pencil } from 'lucide-react'
 import { useApp } from '../store/app'
 import { usePortfolio } from '../store/portfolio'
@@ -17,6 +18,15 @@ export default function Journal({ onPick }: { onPick?: () => void }) {
   const heat = equity > 0 ? (rows.reduce((a, r) => a + r.risk, 0) / equity) * 100 : 0
   const noStop = rows.filter((r) => !r.stop)
   const now = Date.now()
+  const [divs, setDivs] = useState<DivWatch[]>([])
+  const codes = rows.filter((r) => r.symbol.endsWith('.IS')).map((r) => r.symbol.slice(0, -3)).join(',')
+  useEffect(() => {
+    let alive = true
+    dividendWatch(codes ? codes.split(',') : []).then((d) => alive && setDivs(d), () => undefined)
+    return () => {
+      alive = false
+    }
+  }, [codes])
   return (
     <div className="p-2 space-y-2 text-xs">
       <div className={`p-2 rounded border ${heat > rules.heat ? 'border-down text-down' : 'border-line'}`}>
@@ -55,6 +65,20 @@ export default function Journal({ onPick }: { onPick?: () => void }) {
           )
         })}
       </ul>
+      {divs.length > 0 && (
+        <section aria-label="Temettü gözetimi">
+          <h4 className="font-semibold text-mute uppercase text-[10px] tracking-wide py-1">Temettü gözetimi</h4>
+          <ul className="divide-y divide-line">
+            {divs.map((d) => (
+              <li key={d.code} className="py-1">
+                <div className="flex gap-2"><b>{d.code}</b><span className="text-mute tabular-nums">verim %{fmt(d.yield, 1)}</span><span className={`ml-auto ${d.state === 'Gözden geçir' ? 'text-down' : d.state === 'Dikkat' ? 'text-yellow-400' : 'text-up'}`}>{d.state}</span></div>
+                {d.flags.length > 0 && <p className="text-[11px] text-mute">{d.flags.join(' · ')}</p>}
+              </li>
+            ))}
+          </ul>
+          <p className="text-[10px] text-mute pt-1">Temettü kesintisi, kârı aşan ödeme, kâr düşüşü, yüksek borç ve negatif nakit akışı izlenir. Uyarı satış emri değildir; tezi yeniden gözden geçirme çağrısıdır.</p>
+        </section>
+      )}
     </div>
   )
 }
