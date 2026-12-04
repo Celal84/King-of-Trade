@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import type { Chart } from 'klinecharts'
 import { fmt } from '../lib/candles'
+import { snapAt, type Spot } from '../lib/snap'
 
 // Dokunmatik çizim: nokta, parmağın OFFSET piksel üstündeki imlece konur; böylece hedef mum parmağın altında kalmaz.
 const OFFSET = 70
@@ -12,7 +13,6 @@ export const TOOL_POINTS: Record<string, number> = {
   kotMeasure: 2, kotPosition: 3, kotText: 1, simpleAnnotation: 1, simpleTag: 1, kotEmoji: 1,
 }
 export interface Placed { timestamp: number; value: number }
-interface Spot extends Placed { x: number; y: number; snapped: boolean }
 
 interface Props { chart: Chart; label: string; need: number; magnet: boolean; color: string; onDone: (points: Placed[]) => void; onCancel: () => void }
 
@@ -21,22 +21,10 @@ export default function TouchDraw({ chart, label, need, magnet, color, onDone, o
   const points = useRef<Spot[]>([])
   const [count, setCount] = useState(0)
   const [read, setRead] = useState('')
-  const finder = { paneId: 'candle_pane' }
-
-  /** Parmağın üstündeki imleç noktasını bulur; mıknatıs açıksa mumun en yakın A/Y/D/K değerine ve mum ortasına yapışır. */
+  /** Parmağın üstündeki imleç noktası (mıknatıs açıksa muma yapışır). */
   const locate = (e: React.PointerEvent): Spot | undefined => {
     const r = canvas.current!.getBoundingClientRect()
-    const [x0, y] = [e.clientX - r.left, Math.max(0, e.clientY - r.top - OFFSET)]
-    const raw = (chart.convertFromPixel([{ x: x0, y }], finder) as { timestamp?: number; value?: number; dataIndex?: number }[])[0]
-    const list = chart.getDataList()
-    if (raw?.value === undefined || !list.length) return undefined
-    // Mumların dışındaki boşlukta nokta en yakın (ilk/son) muma çekilir
-    const k = list[Math.min(list.length - 1, Math.max(0, raw.dataIndex ?? list.length - 1))]
-    const x = raw.timestamp == null ? ((chart.convertToPixel([{ timestamp: k.timestamp, value: raw.value }], finder) as { x?: number }[])[0].x ?? x0) : x0
-    if (!magnet) return { x, y, timestamp: k.timestamp, value: raw.value, snapped: false }
-    const px = (value: number) => (chart.convertToPixel([{ timestamp: k.timestamp, value }], finder) as { x?: number; y?: number }[])[0]
-    const best = [k.open, k.high, k.low, k.close].map((v) => ({ v, at: px(v) })).sort((a, b) => Math.abs((a.at.y ?? 0) - y) - Math.abs((b.at.y ?? 0) - y))[0]
-    return { x: best.at.x ?? x, y: best.at.y ?? y, timestamp: k.timestamp, value: best.v, snapped: true }
+    return snapAt(chart, e.clientX - r.left, Math.max(0, e.clientY - r.top - OFFSET), magnet)
   }
 
   const paint = (cur?: Spot) => {

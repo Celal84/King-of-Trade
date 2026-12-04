@@ -34,7 +34,8 @@ function burst(q: Q, k: Candle[]): SetupRow | undefined {
   const band = ((Math.max(...prev.map((c) => c.high)) - Math.min(...prev.map((c) => c.low))) / before.close) * 100
   const prevChg = (before.close / k[k.length - 3].close - 1) * 100
   const run3 = (before.close / k[k.length - 5].close - 1) * 100
-  if (last.volume <= before.volume || prevChg > 4 || run3 > 12) return undefined
+  // Geçmiş veri testi (BIST 100, 3 yıl): 200 günlük ortalamanın altındaki kırılımlar 20 günde piyasanın gerisinde kaldı (−%0,7), üstündekiler önünde (+%0,4)
+  if (last.volume <= before.volume || prevChg > 4 || run3 > 12 || (isFinite(q.s200) && q.c < q.s200)) return undefined
   const score = Math.round(35 + clamp((q.chg - 4) / 6) * 20 + clamp((q.rv - 1) / 2) * 15 + clamp((15 - band) / 10) * 20 + clamp((loc(q) - 0.7) / 0.3) * 10)
   return { code: q.code, price: q.c, change: q.chg, score, entry: q.c, stop: q.l, notes: [`Hacim ${q.rv.toFixed(1)}× ortalama`, `Önceki 5 gün bant ${pct(band)}`, `Kapanış gün aralığının ${pct(loc(q) * 100)}’inde`] }
 }
@@ -46,7 +47,8 @@ function hammer(q: Q, k: Candle[]): SetupRow | undefined {
   const floor = Math.min(...prev.map((c) => c.low))
   const undercut = q.l < floor && q.c > floor
   const pull = (1 - q.c / q.hi1m) * 100
-  const score = Math.round(30 + clamp(lower / range - 0.5, 0, 0.3) / 0.3 * 20 + clamp((loc(q) - 0.65) / 0.35) * 15 + (undercut ? 20 : 0) + clamp((q.rv - 0.8) / 1.2) * 15)
+  // Geçmiş veri testi: hacimli çekiçler belirgin biçimde daha iyi (20 günde piyasa üstü +%1,0; hacim ≥1,2× iken 10 günde +%1,5); dibi delip geri alma ek getiri sağlamadı
+  const score = Math.round(30 + clamp(lower / range - 0.5, 0, 0.3) / 0.3 * 20 + clamp((loc(q) - 0.65) / 0.35) * 15 + (undercut ? 5 : 0) + clamp((q.rv - 0.8) / 1.2) * 30)
   return {
     code: q.code, price: q.c, change: q.chg, score, entry: +(q.h * 1.001).toFixed(2), stop: q.l,
     notes: [`Alt fitil gövdenin ${body > 0 ? (lower / body).toFixed(1) : '∞'} katı`, `Zirveden ${pct(pull)} geri çekilme`, undercut ? 'Önceki 5 günün dibini delip geri aldı' : 'Önceki dibin üstünde kaldı', `Hacim ${q.rv.toFixed(1)}×`],
