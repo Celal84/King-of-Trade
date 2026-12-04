@@ -45,6 +45,18 @@ const label = (x: number, y: number, text: string, bg: string, baseline = 'botto
   styles: { color: '#fff', size: 11, backgroundColor: bg, borderSize: 0, paddingLeft: 4, paddingRight: 4, paddingTop: 2, paddingBottom: 2 },
 })
 
+const FIB = [1, 0.786, 0.618, 0.5, 0.382, 0.236, 0]
+/** Sola/sağa uzatılabilen araçlar ve varsayılan uzatma durumu. */
+const EXTENDABLE: Record<string, { l: boolean; r: boolean }> = {
+  segment: { l: false, r: false }, horizontalSegment: { l: false, r: false }, kotRect: { l: false, r: false }, kotFibExt: { l: false, r: false }, fibonacciLine: { l: true, r: true },
+}
+/** Aracın uzatma durumu; araç uzatılamıyorsa `undefined`. */
+export function extOf(name: string, data: unknown): { l: boolean; r: boolean } | undefined {
+  const base = EXTENDABLE[name]
+  const d = data && typeof data === 'object' ? (data as { l?: boolean; r?: boolean }) : {}
+  return base && { l: d.l ?? base.l, r: d.r ?? base.r }
+}
+
 /** Çizgiyi (a→b) seçilen yönlerde grafik kenarına kadar uzatır; sol/sağ, noktaların ekrandaki konumuna göredir. */
 function extendLine(a: Coordinate, b: Coordinate, width: number, left: boolean, right: boolean): Coordinate[] {
   const [p, q] = a.x <= b.x ? [a, b] : [b, a]
@@ -58,13 +70,48 @@ const SHAPES: OverlayTemplate[] = [
     // Trend çizgisi: kütüphanedeki aynı adlı aracın yerine geçer; extendData { l, r } ile sola/sağa uzatılır
     name: 'segment', totalStep: 3, ...shape,
     createPointFigures: ({ coordinates: [a, b], bounding, overlay }) => {
-      const e = (overlay.extendData ?? {}) as { l?: boolean; r?: boolean }
-      return b ? { type: 'line', attrs: { coordinates: extendLine(a, b, bounding.width, !!e.l, !!e.r) } } : []
+      const e = extOf(overlay.name, overlay.extendData)!
+      return b ? { type: 'line', attrs: { coordinates: extendLine(a, b, bounding.width, e.l, e.r) } } : []
     },
   },
   {
     name: 'kotRect', totalStep: 3, ...shape,
-    createPointFigures: ({ coordinates: [a, b] }) => (b ? poly([a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }]) : []),
+    createPointFigures: ({ coordinates: [a, b], bounding, overlay }) => {
+      if (!b) return []
+      const e = extOf(overlay.name, overlay.extendData)!
+      const [x1, x2] = [e.l ? 0 : Math.min(a.x, b.x), e.r ? bounding.width : Math.max(a.x, b.x)]
+      return poly([{ x: x1, y: a.y }, { x: x2, y: a.y }, { x: x2, y: b.y }, { x: x1, y: b.y }])
+    },
+  },
+  {
+    // Yatay parça: kütüphanedeki aracın uzatılabilir hali (iki nokta aynı fiyatta kalır)
+    name: 'horizontalSegment', totalStep: 3, ...shape,
+    createPointFigures: ({ coordinates: [a, b], bounding, overlay }) => {
+      const e = extOf(overlay.name, overlay.extendData)!
+      return b ? { type: 'line', attrs: { coordinates: [{ x: e.l ? 0 : Math.min(a.x, b.x), y: a.y }, { x: e.r ? bounding.width : Math.max(a.x, b.x), y: a.y }] } } : []
+    },
+    performEventPressedMove: ({ points, performPoint }) => {
+      points[0].value = performPoint.value
+      points[1].value = performPoint.value
+    },
+    performEventMoveForDrawing: ({ currentStep, points, performPoint }) => {
+      if (currentStep === 2) points[0].value = performPoint.value
+    },
+  },
+  {
+    // Fibonacci düzeltmesi: seviyeler varsayılan olarak iki yana uzar; uzatma kapatılırsa iki nokta arasında kalır
+    name: 'fibonacciLine', totalStep: 3, ...shape,
+    createPointFigures: ({ coordinates: [a, b], bounding, overlay, precision }) => {
+      if (!b) return []
+      const e = extOf(overlay.name, overlay.extendData)!
+      const [x1, x2] = [e.l ? 0 : Math.min(a.x, b.x), e.r ? bounding.width : Math.max(a.x, b.x)]
+      const [va, vb] = [overlay.points[0].value ?? 0, overlay.points[1].value ?? 0]
+      const rows = FIB.map((r) => ({ y: b.y + (a.y - b.y) * r, text: `${(vb + (va - vb) * r).toFixed(precision.price)} (${(r * 100).toFixed(1)}%)` }))
+      return [
+        { type: 'line', attrs: rows.map((r) => ({ coordinates: [{ x: x1, y: r.y }, { x: x2, y: r.y }] })) },
+        { type: 'text', ignoreEvent: true, attrs: rows.map((r) => ({ x: x1, y: r.y, text: r.text, baseline: 'bottom' })), styles: { color: TXT, size: 11, backgroundColor: 'transparent', borderSize: 0 } },
+      ]
+    },
   },
   {
     name: 'kotTriangle', totalStep: 4, ...shape,
@@ -113,18 +160,20 @@ SHAPES.push(
   {
     // A→B hareketi, C noktasından ileriye yansıtılır
     name: 'kotFibExt', totalStep: 4, ...shape,
-    createPointFigures: ({ overlay, coordinates, precision }) => {
+    createPointFigures: ({ overlay, coordinates, precision, bounding }) => {
       const [a, b, c] = coordinates
       if (!b) return []
       if (!c) return { type: 'line', attrs: { coordinates: [a, b] } }
+      const e = extOf(overlay.name, overlay.extendData)!
+      const [x1, x2] = [e.l ? 0 : c.x, e.r ? bounding.width : c.x + 320]
       const [pa, pb, pc] = overlay.points.map((p) => p.value ?? 0)
       return [
         { type: 'line', attrs: { coordinates: [a, b, c] }, styles: { style: 'dashed' } },
         ...FIB_EXT.flatMap((r) => {
           const y = c.y + (b.y - a.y) * r
           return [
-            { type: 'line', attrs: { coordinates: [{ x: c.x, y }, { x: c.x + 320, y }] } },
-            { type: 'text', ignoreEvent: true, attrs: { x: c.x + 324, y, text: `${r} (${(pc + (pb - pa) * r).toFixed(precision.price)})`, baseline: 'middle' }, styles: { color: TXT, size: 11, backgroundColor: 'transparent', borderSize: 0 } },
+            { type: 'line', attrs: { coordinates: [{ x: x1, y }, { x: x2, y }] } },
+            { type: 'text', ignoreEvent: true, attrs: { x: e.r ? c.x + 4 : x2 + 4, y: e.r ? y - 8 : y, text: `${r} (${(pc + (pb - pa) * r).toFixed(precision.price)})`, baseline: 'middle' }, styles: { color: TXT, size: 11, backgroundColor: 'transparent', borderSize: 0 } },
           ]
         }),
       ]

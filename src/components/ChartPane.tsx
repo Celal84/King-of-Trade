@@ -6,11 +6,12 @@ import { MarketRouter } from '../adapters/MarketRouter'
 import { useApp } from '../store/app'
 import { useReplay } from '../store/replay'
 import { heikinAshi, mergeCandle, fmt } from '../lib/candles'
-import { COMPARE_COLORS, COMPARE_SLOTS, DARK, drawingStyles, lineStyle, MAIN_PANE_INDICATORS, setupKline } from '../lib/klineSetup'
+import { COMPARE_COLORS, COMPARE_SLOTS, DARK, drawingStyles, extOf, lineStyle, MAIN_PANE_INDICATORS, setupKline } from '../lib/klineSetup'
 import { paneApis } from '../lib/chartRegistry'
 import { loadDrawings, saveDrawings, type SavedDrawing } from '../lib/drawings'
 import DrawingMenu, { ObjectTree, type DrawingInfo, type DrawingOps } from './DrawingMenu'
 import TouchDraw, { TOOL_POINTS } from './TouchDraw'
+import EditHandles from './EditHandles'
 import type { DrawingEdit } from './DrawingSettings'
 import { TOOL_LABEL } from './DrawingToolbar'
 import { alertTf, useAlerts } from '../store/alerts'
@@ -118,6 +119,7 @@ export default function ChartPane({ index }: { index: number }) {
   const converted = shownCcy !== getSymbol(symbol).currency
   symRef.current = converted ? `${symbol}:${shownCcy}` : symbol
   tfRef.current = tf
+  const coarse = useMemo(() => window.matchMedia('(pointer: coarse)').matches, [])
   const shown = (id: string) => useApp.getState().drawingsVisible && !hiddenIds.current.has(id) && (tfsOf.current.get(id)?.includes(tfRef.current) ?? true)
 
   const save = () => {
@@ -157,7 +159,7 @@ export default function ChartPane({ index }: { index: number }) {
   const infoOf = (id: string): DrawingInfo | undefined => {
     const o = chart.current?.getOverlayById(id)
     const line = (o?.styles as { line?: { color?: string; size?: number; style?: string } } | null)?.line
-    return o ? { id, label: TOOL_LABEL[o.name] ?? o.name, locked: o.lock, hidden: hiddenIds.current.has(id), color: line?.color ?? useApp.getState().drawColor, size: line?.size ?? 1, dashed: line?.style === 'dashed', ext: o.name === 'segment' ? { l: !!(o.extendData as { l?: boolean } | null)?.l, r: !!(o.extendData as { r?: boolean } | null)?.r } : undefined } : undefined
+    return o ? { id, label: TOOL_LABEL[o.name] ?? o.name, locked: o.lock, hidden: hiddenIds.current.has(id), color: line?.color ?? useApp.getState().drawColor, size: line?.size ?? 1, dashed: line?.style === 'dashed', ext: extOf(o.name, o.extendData) } : undefined
   }
   const drawingOps: DrawingOps = {
     style: (p) => {
@@ -811,6 +813,7 @@ export default function ChartPane({ index }: { index: number }) {
           )
         })}
         {sel && infoOf(sel) && <DrawingMenu info={infoOf(sel)!} ops={drawingOps} edit={drawingEdit} onClose={() => setSel(null)} />}
+        {sel && !touch && coarse && chart.current && !hiddenIds.current.has(sel) && <EditHandles key={sel} chart={chart.current} id={sel} magnet={magnet} onDone={() => (save(), bump((n) => n + 1))} />}
         {touch && chart.current && (
           <TouchDraw chart={chart.current} label={TOOL_LABEL[touch.name] ?? touch.name} need={TOOL_POINTS[touch.name]} magnet={magnet} color={useApp.getState().drawColor} onCancel={() => setTouch(null)}
             onDone={(points) => (create({ name: touch.name, extendData: touch.data, points }), save(), setTouch(null))} />
