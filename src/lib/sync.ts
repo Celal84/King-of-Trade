@@ -71,21 +71,44 @@ export function useCloudSync() {
       clearTimeout(timer)
       timer = setTimeout(() => backup().catch(() => undefined), Math.max(DEBOUNCE, lastPush + MIN_GAP - Date.now()))
     }
+    const same = (b: Backup) => JSON.stringify({ app: b.app, tg: b.tg, ls: b.ls })
+    let checked = Date.now()
     cloudGet<Backup>('u').then((b) => {
       const code = syncCode()
       if (b && b.t > (useApp.getState().settings.syncAt ?? 0)) return apply(b, code)
-      pushed = b ? JSON.stringify({ app: b.app, tg: b.tg, ls: b.ls }) : ''
+      pushed = b ? same(b) : ''
       ready = true
       schedule()
     }).catch(() => {
       ready = true
     })
+    // Uygulamaya geri dönüldüğünde başka cihazın yeni yedeği varsa alınır; arka plana geçerken bekleyen değişiklik hemen gönderilir.
+    // Bu cihazda gönderilmemiş değişiklik varsa yedek alınmaz, buradaki sürüm gönderilir (son değişiklik kazanır).
+    const onVisible = () => {
+      if (!ready) return
+      const dirty = JSON.stringify(collect()) !== pushed
+      if (document.visibilityState === 'hidden') {
+        if (dirty) (clearTimeout(timer), backup().catch(() => undefined))
+        return
+      }
+      if (Date.now() - checked < MIN_GAP) return
+      checked = Date.now()
+      cloudGet<Backup>('u').then((b) => {
+        if (!b || b.t <= (useApp.getState().settings.syncAt ?? 0) || same(b) === JSON.stringify(collect())) return
+        if (dirty) schedule()
+        else apply(b, syncCode())
+      }).catch(() => undefined)
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', onVisible)
     const unsub = [useApp.subscribe(schedule), usePaper.subscribe(schedule), usePine.subscribe(schedule), usePortfolio.subscribe(schedule)]
     window.addEventListener(DIRTY_EVENT, schedule)
     return () => {
       clearTimeout(timer)
       unsub.forEach((u) => u())
       window.removeEventListener(DIRTY_EVENT, schedule)
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', onVisible)
     }
   }, [on])
 }
