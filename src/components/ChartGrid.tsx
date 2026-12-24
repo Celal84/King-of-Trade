@@ -17,7 +17,7 @@ export default function ChartGrid({ mobile }: { mobile: boolean }) {
   const indexes = n === 1 ? [active] : Array.from({ length: n }, (_, i) => i)
   return (
     <main className={`grid ${cls} flex-1 min-w-0 min-h-0 gap-px bg-line`}>
-      {indexes.map((i) => <ChartPane key={i} index={i} />)}
+      {indexes.map((i) => <ChartPane key={i} index={i} multi={n > 1} />)}
     </main>
   )
 }

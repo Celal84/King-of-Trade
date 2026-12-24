@@ -2,10 +2,10 @@ import { cached, getJson, workerUrl } from '../adapters/http'
 
 export interface FinRow { code: string; label: string; values: (number | null)[] }
 export interface Financials { periods: string[]; rows: FinRow[] }
-export interface Disclosure { index: number; date: string; subject: string; summary: string; from: string }
+export interface Disclosure { index: number; date: string; subject: string; summary: string; from: string; at: number; own: boolean }
 
 interface RawFin { value?: { itemCode: string; itemDescTr: string; value1: string | null; value2: string | null; value3: string | null; value4: string | null }[] }
-interface RawKap { disclosureIndex: number; publishDate: string; subject: string | null; summary: string | null; kapTitle: string | null }
+interface RawKap { disclosureIndex: number; publishDate: string; subject: string | null; summary: string | null; kapTitle: string | null; stockCodes?: string | null; relatedStocks?: string | null; disclosureClass?: string }
 
 const HOUR = 3600_000
 const code = (symbol: string) => symbol.replace(/\.IS$/, '')
@@ -45,10 +45,17 @@ export const getFinancials = (symbol: string, annual: boolean): Promise<Financia
     throw new Error('Mali tablo bulunamadı')
   })
 
+const when = (s: string) => {
+  const m = s.match(/(\d{2})\.(\d{2})\.(\d{4}) (\d{2}):(\d{2})/)
+  return m ? Date.UTC(+m[3], +m[2] - 1, +m[1], +m[4] - 3, +m[5]) : 0
+}
 export const getDisclosures = (symbol: string): Promise<Disclosure[]> =>
-  cached(`kap:${symbol}`, 5 * 60_000, async () => {
+  cached(`kap:${symbol}`, 10 * 60_000, async () => {
     const j = (await getJson(`${workerUrl()}/kap?code=${code(symbol)}&days=180`, 20_000)) as RawKap[]
-    return j.map((d) => ({ index: d.disclosureIndex, date: d.publishDate, subject: (d.subject ?? '').trim(), summary: (d.summary ?? '').trim(), from: d.kapTitle ?? '' }))
+    const me = code(symbol)
+    const has = (list?: string | null) => (list ?? '').split(/[\s,]+/).includes(me)
+    // `own`: şirketin kendi açıklaması veya doğrudan bu hisseye ilişkin özel durum; borsa duyuruları dışarıda kalır
+    return j.filter((d) => has(d.stockCodes) || has(d.relatedStocks)).map((d) => ({ at: when(d.publishDate), own: d.disclosureClass !== 'DKB', index: d.disclosureIndex, date: d.publishDate, subject: (d.subject ?? '').trim(), summary: (d.summary ?? '').trim(), from: d.kapTitle ?? '' }))
   })
 
 export const disclosureUrl = (index: number) => `https://www.kap.org.tr/tr/Bildirim/${index}`

@@ -1,4 +1,4 @@
-// Cloudflare Worker: Yahoo proxy (/?url=), mali tablolar (/fin), KAP (/kap), KV belge deposu (/kv/a alarmlar, /kv/u senkron) ve zamanlanmış alarm kontrolü.
+// Cloudflare Worker: Yahoo proxy (/?url=), mali tablolar (/fin), KAP (/kap, /kapd), KV belge deposu (/kv/a alarmlar, /kv/u senkron) ve zamanlanmış alarm kontrolü.
 import { ALARM_TTL, alarmMeta, diag, runAlarms } from './alarms.js'
 
 const ALLOWED = /^https:\/\/(query1|query2)\.finance\.yahoo\.com\//
@@ -31,16 +31,25 @@ async function disclosures(q) {
   const code = q.get('code') ?? ''
   if (!STOCK.test(code)) return new Response('Invalid query', { status: 400, headers: CORS })
   const members = await fetch(`${KAP}/member/filter/${code}`, { headers: UA, cf: { cacheTtl: 86400, cacheEverything: true } }).then((r) => (r.ok ? r.json() : [])).catch(() => [])
-  const oid = members[0]?.mkkMemberOid
-  if (!oid) return json('[]')
+  // Arama ada göre de eşleştiği için birden çok şirket dönebilir (GARAN → Garanti grubu); hepsi istenir, uygulama hisse koduna göre süzer
+  const oids = members.map((m) => m.mkkMemberOid).filter(Boolean).slice(0, 12)
+  if (!oids.length) return json('[]')
   const day = (t) => new Date(t).toISOString().slice(0, 10)
   const days = Math.min(365, Math.max(7, +(q.get('days') ?? 180) || 180))
   const r = await fetch(`${KAP}/disclosure/members/byCriteria`, {
     method: 'POST',
     headers: { ...UA, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ fromDate: day(Date.now() - days * 86400_000), toDate: day(Date.now()), mkkMemberOidList: [oid], subjectList: [] }),
+    body: JSON.stringify({ fromDate: day(Date.now() - days * 86400_000), toDate: day(Date.now()), mkkMemberOidList: oids, subjectList: [] }),
   })
   return pass(r, 300)
+}
+
+// Tek bir KAP bildiriminin sayfası: /kapd?id=1698328 — ayrıştırma tarayıcıda yapılır (Worker işlemci süresi harcanmaz)
+async function disclosure(q) {
+  const id = q.get('id') ?? ''
+  if (!/^\d{5,9}$/.test(id)) return new Response('Invalid query', { status: 400, headers: CORS })
+  const r = await fetch(`https://www.kap.org.tr/tr/Bildirim/${id}`, { headers: { ...UA, Accept: 'text/html' }, cf: { cacheTtl: 86400, cacheEverything: true } })
+  return new Response(r.body, { status: r.status, headers: { ...CORS, 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': `public, max-age=${r.ok ? 86400 : 60}` } })
 }
 
 // Haber başlıkları: /news (genel, Türkçe) veya /news?symbol=BIST:THYAO
@@ -109,6 +118,7 @@ export default {
     if (url.pathname === '/div') return dividends(url.searchParams)
     if (url.pathname === '/fin') return financials(url.searchParams)
     if (url.pathname === '/kap') return disclosures(url.searchParams)
+    if (url.pathname === '/kapd') return disclosure(url.searchParams)
     if (url.pathname === '/diag') return json(JSON.stringify(await diag(env)))
     const kv = url.pathname.match(/^\/kv\/([au])$/)
     return kv ? store(request, env, kv[1], url.searchParams.get('code')) : proxy(url.searchParams.get('url'))

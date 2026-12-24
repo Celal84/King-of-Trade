@@ -4,8 +4,8 @@ import { CUSTOM_MAIN, registerCustomIndicators } from './indicators'
 
 export const UP = '#26a69a'
 export const DOWN = '#ef5350'
-const LINE = '#2a2e39'
-const MUTE = '#787b86'
+const LINE = '#252c38'
+const MUTE = '#8a91a0'
 const TXT = '#d1d4dc'
 
 export const MAIN_PANE_INDICATORS = ['MA', 'EMA', 'SMA', 'BOLL', 'SAR', 'BBI', 'AVP', ...CUSTOM_MAIN]
@@ -14,7 +14,7 @@ const axis = { axisLine: { color: LINE }, tickLine: { color: LINE }, tickText: {
 const cross = { line: { color: '#758696' }, text: { backgroundColor: '#363a45', borderColor: '#363a45' } }
 
 export const DARK: DeepPartial<Styles> = {
-  grid: { horizontal: { color: '#1f2430' }, vertical: { color: '#1f2430' } },
+  grid: { horizontal: { color: '#181d27' }, vertical: { color: '#181d27' } },
   candle: {
     bar: { upColor: UP, downColor: DOWN, upBorderColor: UP, downBorderColor: DOWN, upWickColor: UP, downWickColor: DOWN },
     priceMark: { last: { upColor: UP, downColor: DOWN } },

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { CalendarSearch, Camera, StickyNote, ChevronsRight, FoldVertical, Maximize, RotateCcw, UnfoldVertical, ZoomIn, ZoomOut } from 'lucide-react'
+import { CalendarSearch, Camera, ChartSpline, ChevronsRight, FoldVertical, Maximize, MoveVertical, Percent, RotateCcw, SlidersHorizontal, StickyNote, UnfoldVertical, ZoomIn, ZoomOut, type LucideIcon } from 'lucide-react'
+import Menu, { MenuRow, MenuTitle } from './Menu'
+import { displayName } from '../data/symbols'
 import { useApp } from '../store/app'
 import { paneApis } from '../lib/chartRegistry'
 import type { Timeframe } from '../types'
@@ -20,43 +22,50 @@ function Clock() {
   return <span className="text-[11px] text-mute tabular-nums whitespace-nowrap px-1" title="Türkiye saati">{now.toLocaleTimeString('tr-TR', { timeZone: 'Europe/Istanbul' })} (UTC+3)</span>
 }
 
-export default function BottomBar() {
+/** Alt çubuk: hazır aralıklar ve ölçek; seyrek kullanılan grafik işlemleri ⋯ menüsündedir. */
+export default function BottomBar({ mobile }: { mobile: boolean }) {
   const { active, logScale, percentScale, panes, notes, setNote, set } = useApp()
   const dateRef = useRef<HTMLInputElement>(null)
   const editNote = () => {
-    const text = window.prompt(`${panes[active]} için not (boş bırakırsanız silinir):`, notes[panes[active]] ?? '')
+    const text = window.prompt(`${displayName(panes[active])} için not (boş bırakırsanız silinir):`, notes[panes[active]] ?? '')
     if (text !== null) setNote(panes[active], text.trim())
   }
   const api = () => paneApis.get(active)
-  const icon = (title: string, I: typeof ZoomIn, fn: () => void) => (
-    <button className="btn px-1.5" title={title} aria-label={title} onClick={fn}><I size={15} /></button>
-  )
   return (
-    <footer className="flex items-center gap-0.5 h-9 px-1 bg-panel border-t border-line overflow-x-auto no-scrollbar shrink-0">
-      {RANGES.map(([label, tf, ms]) => (
-        <button key={label} className="btn px-1.5" onClick={() => api()?.fit(ms(), tf)}>{label}</button>
-      ))}
-      <button className="btn px-1.5 relative" title="Tarihe git" aria-label="Tarihe git" onClick={() => dateRef.current?.showPicker?.()}>
-        <CalendarSearch size={15} />
-        <input ref={dateRef} type="date" className="absolute inset-0 opacity-0 w-full" aria-label="Tarih" onChange={(e) => e.target.valueAsNumber && api()?.goTo(e.target.valueAsNumber)} />
-      </button>
-      <div className="flex items-center gap-0.5 ml-auto pl-2">
-        <Clock />
-        <span className="text-[10px] text-mute hidden sm:inline">Zaman</span>
-        {icon('Uzaklaştır', ZoomOut, () => api()?.zoom(0.7))}
-        {icon('Yakınlaştır', ZoomIn, () => api()?.zoom(1.4))}
-        <span className="text-[10px] text-mute hidden sm:inline ml-1">Fiyat</span>
-        {icon('Fiyat ölçeğini daralt (mumları küçült)', FoldVertical, () => api()?.scalePrice(1.25))}
-        {icon('Fiyat ölçeğini genişlet (mumları büyüt)', UnfoldVertical, () => api()?.scalePrice(0.8))}
-        <button className="btn px-1.5" title="Fiyat ölçeğini otomatik ayarla" onClick={() => api()?.autoPrice()}>Oto</button>
-        <button className={`btn px-1.5 ${percentScale ? 'btn-on' : ''}`} title="Yüzde ölçeği" onClick={() => set({ percentScale: !percentScale })}>%</button>
-        <button className={`btn px-1.5 ${logScale ? 'btn-on' : ''}`} title="Logaritmik ölçek" onClick={() => set({ logScale: !logScale })}>Log</button>
-        {icon('Son muma git', ChevronsRight, () => api()?.toLatest())}
-        {icon('Görünümü sıfırla', RotateCcw, () => api()?.reset())}
-        {icon('Sembol notu', StickyNote, editNote)}
-        {icon('Grafiği resim olarak kaydet', Camera, () => api()?.screenshot())}
-        {icon('Tam ekran', Maximize, () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.()))}
+    <footer className="flex items-center h-10 px-1 bg-panel border-t border-line shrink-0">
+      <div className="flex items-center flex-1 min-w-0 overflow-x-auto no-scrollbar">
+        {RANGES.map(([label, tf, ms]) => (
+          <button key={label} className={`btn px-2 text-mute hover:text-txt ${mobile ? 'flex-1 justify-center' : ''}`} onClick={() => api()?.fit(ms(), tf)}>{label}</button>
+        ))}
       </div>
+      <input ref={dateRef} type="date" className="w-0 h-0 opacity-0 pointer-events-none" tabIndex={-1} aria-label="Tarih" onChange={(e) => e.target.valueAsNumber && api()?.goTo(e.target.valueAsNumber)} />
+      {!mobile && <Clock />}
+      {!mobile && <button className="btn text-mute" title="Fiyat ölçeğini otomatik ayarla" onClick={() => api()?.autoPrice()}>Oto</button>}
+      {!mobile && <button className={`btn ${percentScale ? 'btn-on' : 'text-mute'}`} title="Yüzde ölçeği" onClick={() => set({ percentScale: !percentScale })}>%</button>}
+      {!mobile && <button className={`btn ${logScale ? 'btn-on' : 'text-mute'}`} title="Logaritmik ölçek" onClick={() => set({ logScale: !logScale })}>Log</button>}
+      <Menu icon={SlidersHorizontal} label="Grafik işlemleri" up on={mobile && (percentScale || logScale)}>{(close) => {
+        const go = (fn: () => void) => () => (close(), fn())
+        const zoom = (label: string, I: LucideIcon, fn: () => void) => <button className="flex-1 h-9 rounded-md flex items-center justify-center hover:bg-line" title={label} aria-label={label} onClick={fn}><I size={16} /></button>
+        return (
+          <>
+            <MenuTitle>Yakınlaştırma · fiyat ölçeği</MenuTitle>
+            <div className="flex mx-2 p-0.5 rounded-lg bg-bg">
+              {zoom('Uzaklaştır', ZoomOut, () => api()?.zoom(0.7))}{zoom('Yakınlaştır', ZoomIn, () => api()?.zoom(1.4))}
+              {zoom('Fiyat ölçeğini daralt', FoldVertical, () => api()?.scalePrice(1.25))}{zoom('Fiyat ölçeğini genişlet', UnfoldVertical, () => api()?.scalePrice(0.8))}
+            </div>
+            {mobile && <MenuRow icon={MoveVertical} onClick={go(() => api()?.autoPrice())}>Fiyatı otomatik sığdır</MenuRow>}
+            {mobile && <MenuRow icon={Percent} on={percentScale} onClick={go(() => set({ percentScale: !percentScale }))}>Yüzde ölçeği</MenuRow>}
+            {mobile && <MenuRow icon={ChartSpline} on={logScale} onClick={go(() => set({ logScale: !logScale }))}>Logaritmik ölçek</MenuRow>}
+            <div className="border-t border-line my-1.5" />
+            <MenuRow icon={ChevronsRight} onClick={go(() => api()?.toLatest())}>Son muma git</MenuRow>
+            <MenuRow icon={CalendarSearch} onClick={() => (dateRef.current?.showPicker?.(), close())}>Tarihe git</MenuRow>
+            <MenuRow icon={RotateCcw} onClick={go(() => api()?.reset())}>Görünümü sıfırla</MenuRow>
+            <MenuRow icon={StickyNote} onClick={go(editNote)}>Sembol notu</MenuRow>
+            <MenuRow icon={Camera} onClick={go(() => api()?.screenshot())}>Resim olarak kaydet</MenuRow>
+            <MenuRow icon={Maximize} onClick={go(() => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.()))}>Tam ekran</MenuRow>
+          </>
+        )
+      }}</Menu>
     </footer>
   )
 }

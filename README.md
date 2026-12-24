@@ -42,6 +42,7 @@ BIST, Emtia, Döviz ve Sentetik TR pariteleri için açık kaynak finansal termi
 - **Otomatik eşitleme (v1.25.0):** aynı senkron kodunu kullanan cihazlar uygulama açılırken ve uygulamaya geri dönüldüğünde birbirinin son halini alır; arka plana geçerken bekleyen değişiklik hemen gönderilir.
 - **Kararlılık (v1.25.1):** eşitleme sonrası sürekli yenilenme döngüsü ve seans içinde yedeğin gönderilmemesi giderildi; beklenmeyen hatada yeniden başlatma ekranı gösterilir.
 - **Portföy geliştirmeleri (v1.30.0):** Bugün sekmesi (günlük K/Z, stop/hedefe yaklaşanlar, yaklaşan tarihler); temettü ve bedelsizlerin bulunup portföye işlenmesi; BIST 100 ve dolar karşılaştırmalı getiri grafiği; tam yedek ve CSV işlem listesi alma/verme; iki cihazdaki değişiklikleri birleştiren eşitleme.
+- **Hisse hikâyeleri ve sade arayüz (v1.31.0):** portföydeki hisseler için dokununca açılan hikâye kartları (durum ve son üç önemli KAP bildiriminin sade özeti); seyrek kullanılan işlemler menülerde, telefonda beş düğmeli gezinme ve tam ekran paneller.
 - **Sunucu taraflı alarmlar:** fiyat, RSI, günlük % değişim, EMA üstü/altı, EMA/SMA kesişimi, yatay çizgiye dokunma; VE/VEYA ile çoklu koşul. Alarmlar Cloudflare Worker'da saklanır, uygulama kapalıyken de Telegram'a gönderilir.
 - **Çok koşullu tarama:** alan + operatör + değer satırları (ör. F/K < 10, RSI < 30), isimle kaydedilen filtreler.
 - **Bulut senkronu:** listeler, çizimler, şablonlar, tarama filtreleri, Pine scriptleri ve sanal portföy "senkron kodu" ile yedeklenir ve başka cihazda geri yüklenir.
