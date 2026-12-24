@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import { safeStorage } from '../lib/storage'
 import type { BreakerLimits, Rules } from '../lib/risk'
 
 export interface Tx { id: string; symbol: string; side: 'buy' | 'sell'; qty: number; price: number; date: number; note?: string
@@ -45,7 +46,7 @@ export const usePortfolio = create<PortfolioState>()(
       rules: { risk: 1, heat: 6, share: 25 },
       setRules: (r) => set((s) => ({ rules: { ...s.rules, ...r } })),
     }),
-    { name: 'kot:pf' },
+    { name: 'kot:pf', storage: safeStorage() },
   ),
 )
 
