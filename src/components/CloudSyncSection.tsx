@@ -26,7 +26,7 @@ export default function CloudSyncSection() {
   return (
     <div className="space-y-2">
       <b>Bulut Senkronu</b>
-      <p className="text-mute">Favori listeleri, çizimler, şablonlar, tarama filtreleri, Pine scriptleri, portföy ve sanal portföy yedeklenir. Aynı kodu kullanan cihazlar uygulama açılırken ve uygulamaya geri dönüldüğünde birbirinin son halini alır. Kodu bilen herkes yedeğe erişebilir; paylaşmayın.</p>
+      <p className="text-mute">Favori listeleri, çizimler, şablonlar, tarama filtreleri, Pine scriptleri, portföy ve sanal portföy yedeklenir. Aynı kodu kullanan cihazlar uygulama açılırken ve uygulamaya geri dönüldüğünde birbirinin değişikliklerini alır; iki cihazda ayrı ayrı yapılan değişiklikler birleştirilir. Kodu bilen herkes yedeğe erişebilir; paylaşmayın.</p>
       {settings.syncOn ? (
         <>
           <input className="inp font-mono" readOnly value={settings.syncCode ?? ''} onFocus={(e) => e.target.select()} aria-label="Senkron kodu" />

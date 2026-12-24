@@ -4,6 +4,7 @@ import { closedTrades, coach, excursion, groupBy, stats, type Stats, type Trade 
 import { Snapshot } from '../adapters/snapshot'
 import { MarketRouter } from '../adapters/MarketRouter'
 import { displayName } from '../data/symbols'
+import EquityCurve from './EquityCurve'
 import { fmt } from '../lib/candles'
 
 const PERIODS: [string, number][] = [['1 hafta', 7], ['1 ay', 30], ['3 ay', 90], ['1 yıl', 365], ['Tümü', 0]]
@@ -52,6 +53,8 @@ export default function Performance() {
   const cell = (label: string, value: string, cls = '') => <div className="p-2 rounded bg-line/40"><div className="text-mute text-[10px]">{label}</div><div className={`tabular-nums font-semibold ${cls}`}>{value}</div></div>
   return (
     <div className="p-2 space-y-2 text-xs">
+      <EquityCurve />
+      <h4 className="font-semibold text-mute uppercase text-[10px] tracking-wide">Kapanmış işlemler</h4>
       <div className="flex gap-1">{PERIODS.map(([l, d]) => <button key={l} className={`btn h-7 flex-1 justify-center border ${days === d ? 'border-acc text-acc' : 'border-line'}`} onClick={() => setDays(d)}>{l}</button>)}</div>
       {list.length === 0 ? <p className="text-mute p-2">Bu dönemde kapanmış işlem yok. Portföyden satış girdikçe rapor oluşur.</p> : (
         <>
