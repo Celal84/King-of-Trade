@@ -244,7 +244,11 @@ export default function ChartPane({ index }: { index: number }) {
     const y = yAxis()
     if (!y) return
     const { from, to, range } = y.getRange()
-    const d = (range * f - range) / 2
+    // Aşırı dar/geniş ölçekte kütüphanenin eksen hesabı sonsuz döngüye girip ekranı dondurur
+    const next = range * f
+    const size = Math.max(Math.abs(from), Math.abs(to), 1e-6)
+    if (!isFinite(next) || next < size * 1e-5 || next > size * 1e4) return
+    const d = (next - range) / 2
     const [realFrom, realTo] = [y.convertToRealValue(from - d), y.convertToRealValue(to + d)]
     y.setRange({ from: from - d, to: to + d, range: range * f, realFrom, realTo, realRange: realTo - realFrom })
     internal()?.adjustPaneViewport(false, true, true, true)
@@ -255,6 +259,7 @@ export default function ChartPane({ index }: { index: number }) {
     const h = chart.current?.getSize('candle_pane', DomPosition.Main)?.height
     if (!y || !h) return
     const { from, to, range } = y.getRange()
+    if (!isFinite(range) || range <= 0) return
     const d = (range * dy) / h
     const [realFrom, realTo] = [y.convertToRealValue(from + d), y.convertToRealValue(to + d)]
     y.setRange({ from: from + d, to: to + d, range, realFrom, realTo, realRange: realTo - realFrom })
@@ -373,6 +378,8 @@ export default function ChartPane({ index }: { index: number }) {
         return
       }
       pinch = null
+      // Sistem hareketi (bildirim paneli, uygulama geçişi) bitiş olayını yutarsa engel takılı kalmasın
+      if (e.type === 'touchstart') swallow = false
       // Tek parmak: yatay kaydırmayı kütüphane yapar; dikey hareket fiyat ekseninde serbest kaydırmaya çevrilir.
       // Çizim yapılırken veya bir çizim seçiliyken devreye girmez.
       const t = e.touches[0]

@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import { safeStorage } from '../lib/storage'
 import type { Quote } from '../types'
 import { getSymbol } from '../data/symbols'
 
@@ -101,6 +102,6 @@ export const usePaper = create<PaperState>()(
       },
       reset: () => set({ cash: { ...INITIAL }, positions: {}, orders: [], history: [] }),
     }),
-    { name: 'kot:paper' },
+    { name: 'kot:paper', storage: safeStorage() },
   ),
 )

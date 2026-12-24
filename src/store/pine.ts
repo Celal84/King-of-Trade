@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import { safeStorage } from '../lib/storage'
 
 export type PineValues = Record<string, unknown>
 export interface PineScript { name: string; code: string; inputs: PineValues; on: boolean }
@@ -47,6 +48,6 @@ export const usePine = create<PineState>()(
         draft: st.draft?.name === name ? { ...st.draft, inputs } : st.draft,
       })),
     }),
-    { name: 'kot:pine', partialize: ({ scripts }) => ({ scripts }) },
+    { name: 'kot:pine', storage: safeStorage(), partialize: ({ scripts }) => ({ scripts }) },
   ),
 )

@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import { safeStorage } from '../lib/storage'
 import type { Alert, AlertTf, Cond, CondKind } from '../lib/alertEval'
 
 export type CloudState = 'off' | 'ok' | 'err'
@@ -33,6 +34,7 @@ export const useAlerts = create<AlertState>()(
     }),
     {
       name: 'kot:alerts',
+      storage: safeStorage(),
       version: 1,
       migrate: (old) => {
         const o = old as { alerts?: (Partial<Alert> & { kind?: CondKind; value?: number })[] }

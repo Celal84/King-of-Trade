@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import { safeStorage } from '../lib/storage'
 import type { CandleKind, Ccy, Layout, Quote, Timeframe } from '../types'
 import { isKnown } from '../data/symbols'
 
@@ -199,6 +200,7 @@ export const useApp = create<AppState>()(
     }),
     {
       name: 'kot:app',
+      storage: safeStorage(),
       version: 3,
       migrate: (old) => {
         const o = old as Partial<AppState> & { favorites?: string[]; look?: Partial<ChartLook> & { grid?: boolean } }
