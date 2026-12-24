@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Brush, History, Layers, Eye, EyeOff, GitFork, Magnet, Redo2, Ruler, Shapes, Slash, Smile, Trash2, Type, Undo2, type LucideIcon } from 'lucide-react'
+import { Brush, History, Layers, Eye, EyeOff, GitFork, Magnet, MoreHorizontal, Redo2, Ruler, Shapes, Slash, Smile, Trash2, Type, Undo2, type LucideIcon } from 'lucide-react'
+import Menu, { MenuRow } from './Menu'
 import { useApp } from '../store/app'
 import { paneApis } from '../lib/chartRegistry'
 
@@ -51,11 +52,18 @@ export default function DrawingToolbar() {
       <button className={`btn px-0 w-8 justify-center ${emoji !== null ? 'btn-on' : ''}`} title="Emoji" aria-label="Emoji" onClick={(e) => setEmoji(emoji === null ? e.currentTarget.getBoundingClientRect().top : null)}><Smile size={16} /></button>
       <div className="w-6 border-t border-line my-1" />
       {tool('Mıknatıs modu', Magnet, () => set({ magnet: !magnet }), magnet ? 'btn-on' : '')}
-      {tool(drawingsVisible ? 'Çizimleri gizle' : 'Çizimleri göster', drawingsVisible ? Eye : EyeOff, () => set({ drawingsVisible: !drawingsVisible }))}
       {tool('Geri al (son çizimi sil)', Undo2, () => api()?.undo())}
-      {tool('Yinele (silinen çizimi geri getir)', Redo2, () => api()?.redo())}
-      {tool('Nesne ağacı', Layers, () => api()?.tree())}
-      {tool('Tüm çizimleri temizle', Trash2, () => confirm('Bu sembolün tüm çizimleri silinsin mi?') && api()?.clear(), 'text-down')}
+      <Menu icon={MoreHorizontal} label="Çizim seçenekleri" side on={!drawingsVisible}>{(close) => {
+        const go = (fn: () => void) => () => (close(), fn())
+        return (
+          <>
+            <MenuRow icon={Redo2} onClick={go(() => api()?.redo())}>Yinele</MenuRow>
+            <MenuRow icon={drawingsVisible ? EyeOff : Eye} onClick={go(() => set({ drawingsVisible: !drawingsVisible }))}>{drawingsVisible ? 'Çizimleri gizle' : 'Çizimleri göster'}</MenuRow>
+            <MenuRow icon={Layers} onClick={go(() => api()?.tree())}>Çizim listesi</MenuRow>
+            <MenuRow icon={Trash2} danger onClick={go(() => confirm('Bu sembolün tüm çizimleri silinsin mi?') && api()?.clear())}>Tüm çizimleri sil</MenuRow>
+          </>
+        )
+      }}</Menu>
       <div className="w-6 border-t border-line my-1" />
       <input type="color" className="w-7 h-7 bg-transparent shrink-0" title="Çizim rengi" value={drawColor} onChange={(e) => set({ drawColor: e.target.value })} />
       <button className="btn px-0 w-8 justify-center" title="Çizgi kalınlığı" onClick={() => set({ drawSize: (drawSize % 4) + 1 })}>{drawSize}px</button>

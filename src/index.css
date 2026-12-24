@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-html, body { height: 100%; margin: 0; background: #131722; color: #d1d4dc; overscroll-behavior: none; overflow: hidden; }
+html, body { height: 100%; margin: 0; background: #0f131a; color: #e2e5eb; overscroll-behavior: none; overflow: hidden; }
 /* Uygulama kabuğu görünen alana sabitlenir; yükseklik main.tsx'te visualViewport'tan piksel olarak verilir */
 #root { position: fixed; top: 0; left: 0; width: 100%; height: var(--app-h, 100%); overflow: hidden; }
 body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
@@ -11,13 +11,20 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
 .no-scrollbar { scrollbar-width: none; }
 
 @layer components {
-  .btn { @apply inline-flex items-center gap-1 px-2 h-8 rounded text-xs text-txt hover:bg-line whitespace-nowrap shrink-0; }
-  .btn-on { @apply bg-acc/20 text-[#5b8cff]; }
-  .inp { @apply bg-bg border border-line rounded px-2 h-8 text-sm text-txt outline-none focus:border-acc w-full; }
-  .tab { @apply px-3 h-9 text-xs text-mute border-b-2 border-transparent whitespace-nowrap; }
+  .btn { @apply inline-flex items-center gap-1.5 px-2 h-8 rounded-md text-xs text-txt hover:bg-line whitespace-nowrap shrink-0 transition-colors; }
+  .btn-on { @apply bg-acc/15 text-[#7ea0ff]; }
+  .inp { @apply bg-bg border border-line rounded-md px-2 h-8 text-sm text-txt outline-none focus:border-acc w-full; }
+  .tab { @apply px-3 h-10 text-xs text-mute border-b-2 border-transparent whitespace-nowrap transition-colors; }
   .pane-btn { @apply w-6 h-6 flex items-center justify-center rounded border border-line bg-panel/80 text-mute hover:text-txt; }
-  .tab-on { @apply text-txt border-acc; }
+  .tab-on { @apply text-txt font-medium border-acc; }
+  .menu-row { @apply flex items-center gap-3 w-full px-3 h-10 text-left text-[13px] text-txt hover:bg-line; }
 }
+
+@keyframes story { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.story-bar { transform-origin: left; animation: story linear forwards; }
+
+/* Kısa ekranlı telefonlarda hikâye metni sığsın */
+@media (max-height: 720px) { .story-body { zoom: 0.84; padding-top: 4px; } }
 
 /* Fiyat değişince kısa renk parlaması */
 @keyframes flash-up { from { background: rgba(38, 166, 154, 0.45); } to { background: transparent; } }

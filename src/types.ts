@@ -48,3 +48,6 @@ export interface Universe {
 }
 
 export const TIMEFRAMES: Timeframe[] = ['1m', '5m', '15m', '30m', '1h', '2h', '4h', '1d', '1w', '1M']
+
+/** Zaman dilimlerinin ekranda görünen kısa adları. */
+export const TF_LABEL: Record<Timeframe, string> = { '1m': '1 dk', '5m': '5 dk', '15m': '15 dk', '30m': '30 dk', '1h': '1 sa', '2h': '2 sa', '4h': '4 sa', '1d': 'Gün', '1w': 'Hafta', '1M': 'Ay' }

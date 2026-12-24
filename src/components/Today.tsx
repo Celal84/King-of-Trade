@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import CorpEvents from './CorpEvents'
+import Stories from './Stories'
 import { isSection, useApp } from '../store/app'
 import { usePortfolio } from '../store/portfolio'
 import { useAlerts } from '../store/alerts'
@@ -64,7 +65,8 @@ export default function Today({ onPick }: { onPick?: () => void }) {
   const title = (t: string) => <h4 className="font-semibold text-mute uppercase text-[10px] tracking-wide">{t}</h4>
   return (
     <div className="p-2 space-y-3 text-xs">
-      <section className="rounded bg-line/40 p-2 space-y-1">
+      <Stories />
+      <section className="rounded-lg bg-line/40 p-3 space-y-1">
         <div className="flex justify-between text-mute"><span>Bugünkü K/Z</span><span>{new Date().toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' })}</span></div>
         <div className={`text-lg font-semibold tabular-nums ${tone(day)}`}>{signed(day)} ₺ <span className="text-sm">({signed(dayPct)}%)</span></div>
         {index && <div className="tabular-nums">BIST 100 <span className={tone(index.change)}>{signed(index.change)}%</span>{rows.length > 0 && <span className="text-mute"> · endekse göre {signed(dayPct - index.change)} puan</span>}</div>}

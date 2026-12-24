@@ -4,6 +4,7 @@ import { INDEX_LIST, INDEX_MEMBERS, SYMBOLS, displayName, getSymbol, isIndex } f
 import { SECTION, isSection, useApp, useFavorites, useListEntries } from '../store/app'
 import SymbolSearch from './SymbolSearch'
 import SymbolDetail from './SymbolDetail'
+import Stories from './Stories'
 import Tick from './Tick'
 import { fmt } from '../lib/candles'
 import type { Category } from '../types'
@@ -78,6 +79,7 @@ export default function Watchlist({ onPick }: { onPick?: () => void }) {
       <div className="flex overflow-x-auto no-scrollbar border-b border-line shrink-0">
         {TABS.map(([k, l]) => <button key={k} className={`tab ${tab === k ? 'tab-on' : ''}`} onClick={() => setTab(k)}>{l}</button>)}
       </div>
+      {tab === 'FAV' && <Stories className="px-2 pt-2 pb-1 border-b border-line shrink-0" />}
       {tab === 'FAV' && (
         <div className="flex items-center border-b border-line shrink-0">
           <select className="inp h-7 text-xs rounded-none border-0 flex-1" value={listIdx} onChange={(e) => set({ listIdx: +e.target.value })}>
@@ -146,9 +148,9 @@ export default function Watchlist({ onPick }: { onPick?: () => void }) {
                 setDetail(s.symbol)
                 onPick?.()
               }}>
-              <div className={`group flex items-center gap-2 pl-1 pr-2 h-8 cursor-pointer transition-transform hover:bg-line/50 ${panes[active] === s.symbol ? 'bg-line/60' : ''} ${open ? '-translate-x-[132px]' : ''}`}>
+              <div className={`group flex items-center gap-2 pl-1 pr-2 h-10 cursor-pointer transition-transform hover:bg-line/50 ${panes[active] === s.symbol ? 'bg-line/60' : ''} ${open ? '-translate-x-[132px]' : ''}`}>
                 <span className="w-1 h-4 rounded" style={{ background: flags[s.symbol] ?? 'transparent' }} />
-                <span className="flex-1 min-w-0 truncate text-xs font-semibold">{displayName(s.symbol)}</span>
+                <span className="flex-1 min-w-0 truncate text-[13px] font-semibold">{displayName(s.symbol)}</span>
                 <Tick value={q?.price} className="w-20 text-right text-xs tabular-nums">{fmt(q?.price)}</Tick>
                 <span className={`w-14 text-right text-[11px] tabular-nums ${tone}`}>{abs !== undefined ? `${abs >= 0 ? '+' : ''}${fmt(abs, 2)}` : ''}</span>
                 <span className={`w-16 text-right text-xs tabular-nums ${tone}`}>{q ? `${q.change >= 0 ? '+' : ''}${fmt(q.change, 2)}%` : ''}</span>

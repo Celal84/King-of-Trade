@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUp, ChevronsDownUp, Maximize2, Trash2 } from 'lucide-react'
 import { ActionType, CandleType, DomPosition, OverlayMode, TooltipShowRule, YAxisType, dispose, init, registerIndicator, utils, type Chart, type OverlayCreate } from 'klinecharts'
 import type { Candle, CandleKind, Timeframe } from '../types'
+import { TF_LABEL } from '../types'
 import { MarketRouter } from '../adapters/MarketRouter'
 import { useApp } from '../store/app'
 import { useReplay } from '../store/replay'
@@ -59,7 +60,7 @@ const CANDLE_STYLE: Record<CandleKind, object> = {
   area: { type: CandleType.Area, area: { lineColor: '#2962ff', lineSize: 2, backgroundColor: [{ offset: 0, color: 'rgba(41,98,255,0.01)' }, { offset: 1, color: 'rgba(41,98,255,0.35)' }] } },
 }
 
-export default function ChartPane({ index }: { index: number }) {
+export default function ChartPane({ index, multi }: { index: number; multi?: boolean }) {
   const el = useRef<HTMLDivElement>(null)
   const chart = useRef<Chart | null>(null)
   const raw = useRef<Candle[]>([])
@@ -443,7 +444,7 @@ export default function ChartPane({ index }: { index: number }) {
       goTo: (timestamp) => c.scrollToTimestamp(timestamp, 200),
       screenshot: () => {
         const a = document.createElement('a')
-        a.href = c.getConvertPictureUrl(true, 'png', '#131722')
+        a.href = c.getConvertPictureUrl(true, 'png', useApp.getState().look.bg)
         a.download = `${displayName(symRef.current.replace(':', '_'))}_${useApp.getState().tf}.png`
         a.click()
       },
@@ -573,7 +574,8 @@ export default function ChartPane({ index }: { index: number }) {
       cfg.hidden?.[i] ? lineStyle('transparent') : { ...lineStyle(color || LINE_PALETTE[i % LINE_PALETTE.length], cfg.sizes?.[i] ?? 1), style: cfg.dashed?.[i] ? 'dashed' : 'solid', dashedValue: [4, 4] })
     return {
       ...(name === 'PIVOT' ? { extendData: { daily: pivotDaily.current, levels: cfg?.extra } } : {}),
-      ...(cfg?.params?.length ? { calcParams: cfg.params } : {}),
+      // Telefonda hacim varsayılan olarak ortalamasız çizilir; yazılar çubukların üstüne binmez
+      ...(cfg?.params?.length ? { calcParams: cfg.params } : name === 'VOL' && window.matchMedia(MOBILE).matches ? { calcParams: [] } : {}),
       ...(lines?.length ? { styles: { lines } as never } : {}),
     }
   }
@@ -771,11 +773,11 @@ export default function ChartPane({ index }: { index: number }) {
   const info = getSymbol(symbol)
   const delayed = snapshotAt !== null
   return (
-    <div onClick={onClick} className={`relative flex flex-col min-h-0 min-w-0 bg-bg border ${isActive ? 'border-acc/60' : 'border-transparent'}`}>
-      <div className="flex items-center gap-2 px-2 h-6 text-xs shrink-0">
+    <div onClick={onClick} className={`relative flex flex-col min-h-0 min-w-0 bg-bg ${multi ? `border ${isActive ? 'border-acc/60' : 'border-transparent'}` : ''}`}>
+      <div className="flex items-center gap-2 px-3 h-8 text-xs shrink-0">
         <span className="font-semibold text-txt">{displayName(symbol)}</span>
         {look.showStatus && <span className={`w-2 h-2 rounded-full shrink-0 ${open ? 'bg-up' : 'bg-mute'}`} title={open ? 'Piyasa açık' : 'Piyasa kapalı'} />}
-        <span className="text-mute truncate">{look.showName && <span className="hidden sm:inline">{info.name} · </span>}{tf} · {shownCcy}</span>
+        <span className="text-mute truncate">{look.showName && <span className="hidden sm:inline">{info.name} · </span>}{TF_LABEL[tf]} · {shownCcy}</span>
         {compare.filter((s) => s !== symbol).map((s, i) => (
           <button key={s} className="whitespace-nowrap hover:line-through" style={{ color: COMPARE_COLORS[i] }} title="Karşılaştırmadan çıkar"
             onClick={(e) => (e.stopPropagation(), useApp.getState().toggleCompare(s))}>● {displayName(s)}</button>
@@ -810,8 +812,8 @@ export default function ChartPane({ index }: { index: number }) {
                 {above && !p.name.startsWith(PINE_PREFIX) && !above.name.startsWith(PINE_PREFIX) && (
                   <button className="pane-btn" aria-label="Bölmeyi yukarı taşı" title="Yukarı taşı" onClick={() => useApp.getState().moveIndicator(p.name, above.name)}><ArrowUp size={12} /></button>
                 )}
-                <button className="pane-btn" aria-label="Bölmeyi kaldır" title="Kaldır" onClick={() => removePane(p.name)}><Trash2 size={12} /></button>
-                <button className="pane-btn" aria-label={p.height <= MIN_PANE + 2 ? 'Bölmeyi aç' : 'Bölmeyi daralt'} title={p.height <= MIN_PANE + 2 ? 'Aç' : 'Daralt'}
+                <button className="pane-btn max-md:hidden" aria-label="Bölmeyi kaldır" title="Kaldır" onClick={() => removePane(p.name)}><Trash2 size={12} /></button>
+                <button className="pane-btn max-md:hidden" aria-label={p.height <= MIN_PANE + 2 ? 'Bölmeyi aç' : 'Bölmeyi daralt'} title={p.height <= MIN_PANE + 2 ? 'Aç' : 'Daralt'}
                   onClick={() => setPaneHeight(p.pane, p.height <= MIN_PANE + 2 ? PANE_HEIGHT : MIN_PANE)}><ChevronsDownUp size={12} /></button>
                 <button className="pane-btn" aria-label={p.height >= max - 2 ? 'Bölmeyi küçült' : 'Bölmeyi büyüt'} title={p.height >= max - 2 ? 'Küçült' : 'Büyüt'}
                   onClick={() => setPaneHeight(p.pane, p.height >= max - 2 ? PANE_HEIGHT : max)}><Maximize2 size={12} /></button>
@@ -852,9 +854,9 @@ export default function ChartPane({ index }: { index: number }) {
           onDoubleClick={autoPrice}
         />
       </div>
-      {status === 'loading' && <div className="absolute inset-0 top-6 flex items-center justify-center text-mute text-sm pointer-events-none">Yükleniyor…</div>}
+      {status === 'loading' && <div className="absolute inset-0 top-8 flex items-center justify-center text-mute text-sm pointer-events-none">Yükleniyor…</div>}
       {status === 'error' && (
-        <div className="absolute inset-0 top-6 z-20 flex flex-col items-center justify-center gap-2 text-sm text-center px-4">
+        <div className="absolute inset-0 top-8 z-20 flex flex-col items-center justify-center gap-2 text-sm text-center px-4">
           <span className="text-mute">Veri alınamadı. İnternet bağlantınızı kontrol edip yeniden deneyin.</span>
           <button className="btn border border-line" onClick={(e) => (e.stopPropagation(), setAttempt((n) => n + 1))}>Yeniden dene</button>
           {failure && <span className="text-[10px] text-mute">Ayrıntı: {failure.slice(0, 80)}</span>}

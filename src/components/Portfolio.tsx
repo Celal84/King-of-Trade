@@ -49,7 +49,7 @@ function Holdings({ onPick }: { onPick?: () => void }) {
     <div className="p-2 space-y-2 text-xs">
       <div className="flex items-center gap-3">
         <svg viewBox="0 0 120 120" className="w-28 h-28 shrink-0 -rotate-90">
-          <circle cx="60" cy="60" r={R} fill="none" stroke="#1f2430" strokeWidth="10" />
+          <circle cx="60" cy="60" r={R} fill="none" stroke="#252c38" strokeWidth="10" />
           {total > 0 && slices.map((s) => {
             const len = (s.v / total) * LEN
             const el = <circle key={s.label} cx="60" cy="60" r={R} fill="none" stroke={s.color} strokeWidth="10" strokeDasharray={`${Math.max(0, len - 1.5)} ${LEN}`} strokeDashoffset={-offset} />

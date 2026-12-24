@@ -28,8 +28,14 @@ export const DEFAULT_LOOK: ChartLook = {
   up: '#26a69a', down: '#ef5350', priceLine: true, highLow: true,
   showName: true, showStatus: true, showChange: true, ohlc: true, indValues: true,
   gridH: true, gridV: true, crosshair: true, fontSize: 12,
-  bg: '#131722', gridColor: '#1f2430', axisText: '#787b86',
+  bg: '#0f131a', gridColor: '#181d27', axisText: '#8a91a0',
 }
+
+/** v4: eski varsayılan renkleri kullananlar yeni palete geçer; kullanıcının kendi seçtiği renkler korunur. */
+const freshLook = (l: ChartLook): ChartLook => ({
+  ...l, bg: l.bg === '#131722' ? DEFAULT_LOOK.bg : l.bg, gridColor: l.gridColor === '#1f2430' ? DEFAULT_LOOK.gridColor : l.gridColor,
+  axisText: l.axisText === '#787b86' ? DEFAULT_LOOK.axisText : l.axisText,
+})
 
 export interface TxDraft { symbol?: string; side?: 'buy' | 'sell'; id?: string; price?: number; stop?: number; target?: number; setup?: string }
 
@@ -48,7 +54,7 @@ interface Settings {
 const PANES = ['THYAO.IS', 'XU100.IS', 'GAUTRY', 'USDTRY=X', 'GARAN.IS', 'ASELS.IS']
 const DEFAULT_LIST: WatchList = { name: 'Favoriler', symbols: ['THYAO.IS', 'XU100.IS', 'GAUTRY', 'USDTRY=X'] }
 
-type Patch = 'layout' | 'tf' | 'ccy' | 'candleKind' | 'logScale' | 'magnet' | 'drawingsVisible' | 'tab' | 'watchSymbols' | 'snapshotAt' | 'listIdx' | 'drawColor' | 'drawSize' | 'editIndicator' | 'proxyDown' | 'percentScale' | 'look' | 'txForm' | 'alertSymbol'
+type Patch = 'layout' | 'tf' | 'ccy' | 'candleKind' | 'logScale' | 'magnet' | 'drawingsVisible' | 'tab' | 'watchSymbols' | 'snapshotAt' | 'listIdx' | 'drawColor' | 'drawSize' | 'editIndicator' | 'proxyDown' | 'percentScale' | 'look' | 'txForm' | 'alertSymbol' | 'tools'
 
 interface AppState {
   panes: string[]
@@ -65,6 +71,8 @@ interface AppState {
   compare: string[]
   magnet: boolean
   drawingsVisible: boolean
+  /** Çizim araç çubuğu görünür mü (telefonda varsayılan kapalı). */
+  tools: boolean
   drawColor: string
   drawSize: number
   templates: Template[]
@@ -131,6 +139,7 @@ export const useApp = create<AppState>()(
       compare: [],
       magnet: false,
       drawingsVisible: true,
+      tools: typeof window !== 'undefined' && !window.matchMedia('(max-width: 767px), (max-height: 520px)').matches,
       drawColor: '#2962ff',
       drawSize: 1,
       templates: [],
@@ -201,7 +210,7 @@ export const useApp = create<AppState>()(
     {
       name: 'kot:app',
       storage: safeStorage(),
-      version: 3,
+      version: 4,
       migrate: (old) => {
         const o = old as Partial<AppState> & { favorites?: string[]; look?: Partial<ChartLook> & { grid?: boolean } }
         const grid = o.look?.grid ?? true
@@ -210,7 +219,7 @@ export const useApp = create<AppState>()(
         const lists = (o.lists ?? [{ name: 'Favoriler', symbols: o.favorites ?? DEFAULT_LIST.symbols }]).map((l) => ({ ...l, symbols: l.symbols.filter(keep) }))
         const panes = (o.panes ?? []).map((p, i) => (isKnown(p) ? p : PANES[i] ?? PANES[0]))
         return {
-          ...o, lists, look: { ...DEFAULT_LOOK, gridH: grid, gridV: grid, ...o.look }, listIdx: o.listIdx ?? 0,
+          ...o, lists, look: freshLook({ ...DEFAULT_LOOK, gridH: grid, gridV: grid, ...o.look }), listIdx: o.listIdx ?? 0,
           panes: [...panes, ...PANES].slice(0, PANES.length), compare: (o.compare ?? []).filter(isKnown),
           flags: Object.fromEntries(Object.entries(o.flags ?? {}).filter(([k]) => isKnown(k))),
         } as AppState

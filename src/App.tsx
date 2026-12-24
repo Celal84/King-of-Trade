@@ -28,6 +28,7 @@ type ModalKind = 'search' | 'compare' | 'indicators' | 'alerts' | 'settings' | n
 
 export default function App() {
   const mobile = useIsMobile()
+  const tools = useApp((s) => s.tools)
   const landscape = useIsLandscapePhone()
   const replay = useReplay((s) => s.active)
   const editIndicator = useApp((s) => s.editIndicator)
@@ -60,7 +61,7 @@ export default function App() {
 
   return (
     <div className="safe h-full flex flex-col bg-bg text-txt overflow-hidden">
-      <TopBar onSearch={() => setModal('search')} onIndicators={() => setModal('indicators')} onCompare={() => setModal('compare')} onAlerts={() => setModal('alerts')} onSettings={() => setModal('settings')} onList={landscape ? () => setDrawer(!drawer) : undefined} />
+      <TopBar mobile={mobile} onSearch={() => setModal('search')} onIndicators={() => setModal('indicators')} onCompare={() => setModal('compare')} onAlerts={() => setModal('alerts')} onSettings={() => setModal('settings')} onList={landscape ? () => setDrawer(!drawer) : undefined} />
       {proxyDown && (
         <button className="shrink-0 px-2 py-1 text-xs text-left bg-down/20 text-down" onClick={() => useApp.getState().set({ proxyDown: false })}>
           ⚠ Veri proxy’sine ulaşılamıyor; yedek kaynak kullanılıyor (veri gecikmeli olabilir). Kapatmak için dokunun.
@@ -68,17 +69,17 @@ export default function App() {
       )}
       {replay && <ReplayBar />}
       <div className="flex flex-1 min-h-0 relative">
-        <DrawingToolbar />
+        {tools && <DrawingToolbar />}
         <ChartGrid mobile={mobile} />
         {!mobile && <aside className="w-[340px] border-l border-line shrink-0"><RightPanel /></aside>}
         {mobile && drawer && (
-          <div className={`absolute z-40 overflow-hidden shadow-2xl border-line ${landscape ? 'inset-y-0 right-0 w-[340px] max-w-[75%] border-l' : 'inset-x-0 bottom-0 h-[70%] border-t rounded-t-xl'}`}>
-            <RightPanel onPick={() => setDrawer(false)} />
+          <div className={`absolute z-40 overflow-hidden shadow-2xl border-line ${landscape ? 'inset-y-0 right-0 w-[340px] max-w-[75%] border-l' : 'inset-0'}`}>
+            <RightPanel onPick={() => setDrawer(false)} bare={!landscape} />
           </div>
         )}
       </div>
-      <BottomBar />
-      {mobile && !landscape && <MobileNav drawer={drawer} setDrawer={setDrawer} onAlerts={() => setModal('alerts')} />}
+      {!(mobile && !landscape && drawer) && <BottomBar mobile={mobile} />}
+      {mobile && !landscape && <MobileNav drawer={drawer} setDrawer={setDrawer} onAlerts={() => setModal('alerts')} onSettings={() => setModal('settings')} />}
       {modal === 'search' && <SymbolSearch onClose={close} />}
       {modal === 'compare' && <SymbolSearch onClose={close} compareMode />}
       {modal === 'indicators' && <IndicatorMenu onClose={close} />}
