@@ -4,6 +4,7 @@ import { DEFAULT_LOOK, useApp, type ChartLook } from '../store/app'
 import { usePaper } from '../store/paper'
 import { askNotificationPermission, beep, telegram } from '../lib/notify'
 import CloudSyncSection from './CloudSyncSection'
+import FileBackup from './FileBackup'
 import type { CandleKind } from '../types'
 
 type Tab = 'symbol' | 'status' | 'scale' | 'canvas' | 'alert' | 'data'
@@ -110,6 +111,8 @@ export default function SettingsModal({ onClose }: { onClose: () => void }) {
               <p className="text-mute">Boş bırakılırsa uygulamayla gelen Cloudflare Worker kullanılır; o da yanıt vermezse genel CORS proxy’leri ve anlık görüntü yedek olarak devreye girer.</p>
               <hr className="border-line" />
               <CloudSyncSection />
+              <hr className="border-line" />
+              <FileBackup />
               <hr className="border-line" />
               <button className="btn border border-down text-down" onClick={() => confirm('Paper trading hesapları sıfırlansın mı?') && reset()}>Paper Trading’i Sıfırla</button>
             </div>

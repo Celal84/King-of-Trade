@@ -3,6 +3,7 @@ import { BellPlus, Eye, EyeOff, LineChart, Pencil, Plus, Trash2 } from 'lucide-r
 import PaperTrading from './PaperTrading'
 import Journal from './Journal'
 import Performance from './Performance'
+import Today from './Today'
 import Tick from './Tick'
 import { useApp } from '../store/app'
 import { positionsOf, usePortfolio } from '../store/portfolio'
@@ -18,7 +19,7 @@ const tone = (v: number) => (v >= 0 ? 'text-up' : 'text-down')
 const when = (t: number) => new Date(t).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })
 
 function Holdings({ onPick }: { onPick?: () => void }) {
-  const { txs, cash, limits, remove, removeSymbol, setCash, setLimits } = usePortfolio()
+  const { txs, divs, removeDiv, cash, limits, remove, removeSymbol, setCash, setLimits } = usePortfolio()
   const { prices, setSymbol, set } = useApp()
   const [open, setOpen] = useState<string | null>(null)
   const [hide, setHide] = useState(false)
@@ -34,6 +35,7 @@ function Holdings({ onPick }: { onPick?: () => void }) {
   const sum = (f: (r: (typeof rows)[number]) => number) => rows.reduce((a, r) => a + f(r) * r.fx, 0)
   const [stock, cost, pnl, day, realized] = [sum((r) => r.value), sum((r) => r.cost), sum((r) => r.pnl), sum((r) => r.day), sum((r) => r.realized)]
   const total = stock + cash
+  const income = divs.reduce((a, d) => a + d.net, 0)
   // Gerçekleşen kayıplar sınırı aşınca uyarı verir (satış işlemlerinden hesaplanır)
   const guard = breaker(txs, total, limits)
   const money = (v: number, d = 2) => (hide ? '••••' : fmt(v, d))
@@ -63,6 +65,7 @@ function Holdings({ onPick }: { onPick?: () => void }) {
           <div className="flex justify-between"><span className="text-mute">Pot. K/Z</span><span className={`tabular-nums ${tone(pnl)}`}>{hide ? '••••' : signed(pnl)} ₺ ({signed(cost ? (pnl / cost) * 100 : 0)}%)</span></div>
           <div className="flex justify-between"><span className="text-mute">Günlük K/Z</span><span className={`tabular-nums ${tone(day)}`}>{hide ? '••••' : signed(day)} ₺</span></div>
           <div className="flex justify-between"><span className="text-mute">Gerçekleşen K/Z</span><span className={`tabular-nums ${tone(realized)}`}>{hide ? '••••' : signed(realized)} ₺</span></div>
+          {income > 0 && <div className="flex justify-between"><span className="text-mute">Temettü geliri (net)</span><span className="tabular-nums text-up">{hide ? '••••' : signed(income)} ₺</span></div>}
         </div>
       </div>
       {guard.tripped.length > 0 && <p className="p-2 rounded border border-down text-down">⛔ Devre kesici: {guard.tripped.join('; ')}. Yeni pozisyon açmadan önce ara verin.</p>}
@@ -124,6 +127,13 @@ function Holdings({ onPick }: { onPick?: () => void }) {
                       <button aria-label="İşlemi sil" onClick={() => remove(t.id)}><Trash2 size={11} className="text-down" /></button>
                     </li>
                   ))}
+                  {divs.filter((d) => d.symbol === r.symbol).map((d) => (
+                    <li key={d.id} className="flex items-center gap-2 py-0.5">
+                      <span className="text-acc">Temettü</span><span className="tabular-nums">{fmt(d.qty, 0)} × {fmt(d.perShare, 4)} = {money(d.net)} ₺</span>
+                      <span className="flex-1 truncate">{new Date(d.date).toLocaleDateString('tr-TR', { timeZone: 'Europe/Istanbul' })}</span>
+                      <button aria-label="Temettü kaydını sil" onClick={() => removeDiv(d.id)}><Trash2 size={11} className="text-down" /></button>
+                    </li>
+                  ))}
                 </ul>
               </div>
             )}
@@ -135,16 +145,17 @@ function Holdings({ onPick }: { onPick?: () => void }) {
 }
 
 export default function Portfolio({ onPick }: { onPick?: () => void }) {
-  const [mode, setMode] = useState<'real' | 'journal' | 'report' | 'paper'>('real')
+  const [mode, setMode] = useState<'today' | 'real' | 'journal' | 'report' | 'paper'>('real')
   return (
     <div>
       <div className="flex border-b border-line">
-        <button className={`tab flex-1 ${mode === 'real' ? 'tab-on' : ''}`} onClick={() => setMode('real')}>Portföyüm</button>
-        <button className={`tab flex-1 ${mode === 'journal' ? 'tab-on' : ''}`} onClick={() => setMode('journal')}>Günlük</button>
-        <button className={`tab flex-1 ${mode === 'report' ? 'tab-on' : ''}`} onClick={() => setMode('report')}>Rapor</button>
-        <button className={`tab flex-1 ${mode === 'paper' ? 'tab-on' : ''}`} onClick={() => setMode('paper')}>Sanal İşlem</button>
+        <button className={`tab flex-1 px-1 ${mode === 'today' ? 'tab-on' : ''}`} onClick={() => setMode('today')}>Bugün</button>
+        <button className={`tab flex-1 px-1 ${mode === 'real' ? 'tab-on' : ''}`} onClick={() => setMode('real')}>Portföyüm</button>
+        <button className={`tab flex-1 px-1 ${mode === 'journal' ? 'tab-on' : ''}`} onClick={() => setMode('journal')}>Günlük</button>
+        <button className={`tab flex-1 px-1 ${mode === 'report' ? 'tab-on' : ''}`} onClick={() => setMode('report')}>Rapor</button>
+        <button className={`tab flex-1 px-1 ${mode === 'paper' ? 'tab-on' : ''}`} onClick={() => setMode('paper')}>Sanal İşlem</button>
       </div>
-      {mode === 'real' ? <Holdings onPick={onPick} /> : mode === 'journal' ? <Journal onPick={onPick} /> : mode === 'report' ? <Performance /> : <PaperTrading />}
+      {mode === 'today' ? <Today onPick={onPick} /> : mode === 'real' ? <Holdings onPick={onPick} /> : mode === 'journal' ? <Journal onPick={onPick} /> : mode === 'report' ? <Performance /> : <PaperTrading />}
     </div>
   )
 }

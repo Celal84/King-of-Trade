@@ -11,6 +11,8 @@ export interface Tx { id: string; symbol: string; side: 'buy' | 'sell'; qty: num
   /** Kaydedilirken göz ardı edilen işlem öncesi uyarılar. */
   overrides?: string[]
 }
+/** Tahsil edilen net temettü (TL). */
+export interface Dividend { id: string; symbol: string; date: number; net: number; perShare: number; qty: number }
 export interface Position { symbol: string; qty: number; avg: number; cost: number; realized: number; since: number }
 
 interface PortfolioState {
@@ -20,6 +22,13 @@ interface PortfolioState {
   save: (tx: Omit<Tx, 'id'> & { id?: string }) => void
   remove: (id: string) => void
   removeSymbol: (symbol: string) => void
+  divs: Dividend[]
+  addDiv: (d: Dividend, toCash: boolean) => void
+  removeDiv: (id: string) => void
+  /** Kullanıcının yok saydığı temettü/sermaye artırımı kayıtları. */
+  ignored: string[]
+  ignore: (id: string) => void
+  addTxs: (list: Tx[]) => void
   setCash: (v: number) => void
   /** Devre kesici sınırları (%, %, adet). */
   limits: BreakerLimits
@@ -39,7 +48,16 @@ export const usePortfolio = create<PortfolioState>()(
         return { txs: [...s.txs.filter((t) => t.id !== id), { ...tx, id }].sort((a, b) => a.date - b.date) }
       }),
       remove: (id) => set((s) => ({ txs: s.txs.filter((t) => t.id !== id) })),
-      removeSymbol: (symbol) => set((s) => ({ txs: s.txs.filter((t) => t.symbol !== symbol) })),
+      removeSymbol: (symbol) => set((s) => ({ txs: s.txs.filter((t) => t.symbol !== symbol), divs: s.divs.filter((d) => d.symbol !== symbol), ignored: s.ignored.filter((x) => x.split(':')[1] !== symbol) })),
+      divs: [],
+      addDiv: (d, toCash) => set((s) => ({ divs: [...s.divs.filter((x) => x.id !== d.id), d], cash: toCash ? +(s.cash + d.net).toFixed(2) : s.cash })),
+      removeDiv: (id) => set((s) => ({ divs: s.divs.filter((d) => d.id !== id) })),
+      ignored: [],
+      ignore: (id) => set((s) => ({ ignored: [...new Set([...s.ignored, id])] })),
+      addTxs: (list) => set((s) => {
+        const ids = new Set(list.map((t) => t.id))
+        return { txs: [...s.txs.filter((t) => !ids.has(t.id)), ...list].sort((a, b) => a.date - b.date) }
+      }),
       setCash: (cash) => set({ cash }),
       limits: { week: 5, month: 10, streak: 3 },
       setLimits: (l) => set((s) => ({ limits: { ...s.limits, ...l } })),

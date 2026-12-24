@@ -4,6 +4,7 @@ import { usePaper } from '../store/paper'
 import { usePine } from '../store/pine'
 import { usePortfolio } from '../store/portfolio'
 import { freezeStorage, isFrozen } from './storage'
+import { merge3, stable } from './merge'
 import { CODE_RE, cloudGet, cloudPut, cloudReady, syncCode } from './cloud'
 
 // Yedeklenen veriler: uygulama deposundan seçili alanlar + ham localStorage anahtarları (çizimler, sanal portföy, Pine scriptleri).
@@ -17,7 +18,7 @@ export const DIRTY_EVENT = 'kot:dirty'
 
 interface Backup { t: number; app: Record<string, unknown>; tg: [string, string]; ls: Record<string, string> }
 
-function collect(): Omit<Backup, 't'> {
+export function collect(): Omit<Backup, 't'> {
   const st = useApp.getState()
   const ls: Record<string, string> = {}
   for (let i = 0; i < localStorage.length; i++) {
@@ -27,19 +28,59 @@ function collect(): Omit<Backup, 't'> {
   return { app: Object.fromEntries(APP_KEYS.map((k) => [k, st[k]])), tg: [st.settings.tgToken, st.settings.tgChat], ls }
 }
 
-/** Karşılaştırma metni: tarayıcı anahtarları farklı sırada verebildiği için sıralanır; yoksa aynı veri değişmiş sanılır. */
-const signature = (b: Omit<Backup, 't'>) => JSON.stringify([APP_KEYS.map((k) => b.app[k] ?? null), b.tg, Object.entries(b.ls).sort(([a], [c]) => (a < c ? -1 : 1))])
+const parsed = (v: string): unknown => {
+  try {
+    return JSON.parse(v)
+  } catch {
+    return v
+  }
+}
+type Data = Omit<Backup, 't'>
+type Tree = { app: Record<string, unknown>; tg: [string, string]; ls: Record<string, unknown> }
+/** Birleştirme ve karşılaştırma için açılmış hal: iç metinler JSON olarak çözülür. */
+const tree = (b: Data): Tree => ({ app: Object.fromEntries(APP_KEYS.map((k) => [k, b.app[k]])), tg: b.tg, ls: Object.fromEntries(Object.entries(b.ls).map(([k, v]) => [k, parsed(v)])) })
+/** Karşılaştırma metni: anahtar sırası farklı olsa da aynı içerik aynı sayılır. */
+const signature = (b: Data) => stable(tree(b))
+
+/** Son eşitlenen ortak hal; iki tarafın değişiklikleri buna göre ayırt edilip birleştirilir. */
+const BASE = 'kot:base'
+const writeBase = ({ app, tg, ls }: Data) => {
+  try {
+    localStorage.setItem(BASE, JSON.stringify({ app, tg, ls }))
+  } catch {
+    localStorage.removeItem(BASE)
+  }
+}
+const readBase = () => parsed(localStorage.getItem(BASE) ?? 'null') as Data | null
+
+/** Bu cihazdaki ve sunucudaki değişiklikleri birleştirir. Çizimler tek tek, işlemler kimliğine göre birleşir. */
+export function mergeBackups(base: Data, mine: Data, theirs: Data): Data {
+  const [b, m, t] = [tree(base), tree(mine), tree(theirs)]
+  const ls: Record<string, string> = {}
+  for (const k of new Set([...Object.keys(m.ls), ...Object.keys(t.ls)])) {
+    // Sanal hesapta nakit, emir ve pozisyon birbirine bağlıdır: parça parça değil bütün olarak alınır
+    const v = k === 'kot:paper' ? (stable(m.ls[k]) === stable(b.ls[k]) ? t.ls[k] : m.ls[k]) : merge3(b.ls[k], m.ls[k], t.ls[k], k.startsWith(LS_PREFIX) ? 'drawings' : '')
+    if (v !== undefined) ls[k] = typeof v === 'string' ? v : JSON.stringify(v)
+  }
+  return { app: merge3(b.app, m.app, t.app) as Record<string, unknown>, tg: merge3(b.tg, m.tg, t.tg) as [string, string], ls }
+}
 
 const APPLIED = 'kot:applied'
 /** Bu oturumda aynı yedek zaten uygulandı mı? Uygulandıysa tekrar uygulanmaz: sayfa yenilenme döngüsüne giremez. */
 const alreadyApplied = (b: Backup) => sessionStorage.getItem(APPLIED) === String(b.t)
 
 /** Yedeği yerel depoya yazar ve sayfayı yeniden yükler. */
-function apply(b: Backup, code: string) {
+function apply(b: Backup, code: string, base: Data = b) {
+  writeBase(base)
+  write(b, { syncCode: code, syncOn: true, syncAt: b.t })
+}
+
+/** Verileri yerel depoya yazar ve sayfayı yeniden yükler. */
+export function write(b: Backup, extra: object = {}) {
   Object.keys(localStorage).filter((k) => k.startsWith(LS_PREFIX)).forEach((k) => localStorage.removeItem(k))
   Object.entries(b.ls).forEach(([k, v]) => localStorage.setItem(k, v))
   const saved = JSON.parse(localStorage.getItem(APP_STORE) ?? '{"state":{},"version":1}') as { state: Record<string, unknown> }
-  const settings = { ...useApp.getState().settings, syncCode: code, syncOn: true, syncAt: b.t, ...(b.tg[0] ? { tgToken: b.tg[0], tgChat: b.tg[1] } : {}) }
+  const settings = { ...useApp.getState().settings, ...extra, ...(b.tg[0] ? { tgToken: b.tg[0], tgChat: b.tg[1] } : {}) }
   saved.state = { ...saved.state, ...b.app, settings }
   localStorage.setItem(APP_STORE, JSON.stringify(saved))
   sessionStorage.setItem(APPLIED, String(b.t))
@@ -51,15 +92,35 @@ function apply(b: Backup, code: string) {
 let pushed = ''
 let lastPush = 0
 
+/** Sunucudaki yeni hali alır: burada değişiklik yoksa olduğu gibi, varsa birleştirerek. Sayfa yenilenecekse true döner. */
+function receive(b: Backup): boolean {
+  const mine = collect()
+  const base = readBase()
+  const here = signature(mine)
+  // Ortak hal bilinmiyorsa (eski sürümden geçiş) sunucudaki geçerlidir
+  const next = !base || signature(base) === here ? b : { ...mergeBackups(base, mine, b), t: b.t }
+  if (signature(next) !== here) {
+    if (!alreadyApplied(b)) apply(next, syncCode(), b)
+    return true
+  }
+  writeBase(b)
+  useApp.getState().setSettings({ syncAt: b.t })
+  pushed = signature(b)
+  return false
+}
+
 export async function backup(force = false): Promise<void> {
+  if (isFrozen() || (!force && signature(collect()) === pushed)) return
+  // Başka cihaz bu arada yazdıysa üstüne yazılmaz, önce birleştirilir
+  const remote = await cloudGet<Backup>('u')
   if (isFrozen()) return
+  if (remote && remote.t > (useApp.getState().settings.syncAt ?? 0) && receive(remote)) return
   const data = collect()
-  const body = signature(data)
-  if (!force && body === pushed) return
   // Cihaz saatleri farklı olsa da yeni yedek öncekinden daha yeni sayılır
   const t = Math.max(Date.now(), (useApp.getState().settings.syncAt ?? 0) + 1)
   await cloudPut('u', { t, ...data })
-  pushed = body
+  pushed = signature(data)
+  writeBase(data)
   lastPush = Date.now()
   useApp.getState().setSettings({ syncAt: t })
 }
@@ -83,38 +144,40 @@ export function useCloudSync() {
     const schedule = () => {
       if (!ready) return
       clearTimeout(timer)
-      timer = setTimeout(() => backup().catch(() => undefined), Math.max(DEBOUNCE, lastPush + MIN_GAP - Date.now()))
+      timer = setTimeout(() => {
+        // Birleştirme sayfayı yenileyebilir: form doldurulurken yapılmaz
+        if (useApp.getState().txForm || document.activeElement?.matches('input, textarea, select')) schedule()
+        else backup().catch(() => undefined)
+      }, Math.max(DEBOUNCE, lastPush + MIN_GAP - Date.now()))
     }
     let checked = Date.now()
     cloudGet<Backup>('u').then((b) => {
       if (!alive) return
       if (b && b.t > (useApp.getState().settings.syncAt ?? 0)) {
-        if (signature(b) !== signature(collect())) return alreadyApplied(b) ? undefined : apply(b, syncCode())
-        useApp.getState().setSettings({ syncAt: b.t })
+        if (receive(b)) return
+      } else if (b) {
+        pushed = signature(b)
+        if (!readBase()) writeBase(b)
       }
-      pushed = b ? signature(b) : ''
       ready = true
       schedule()
     }).catch(() => {
       ready = true
     })
     // Uygulamaya geri dönüldüğünde başka cihazın yeni yedeği varsa alınır; arka plana geçerken bekleyen değişiklik hemen gönderilir.
-    // Bu cihazda gönderilmemiş değişiklik varsa yedek alınmaz, buradaki sürüm gönderilir (son değişiklik kazanır).
+    // İki tarafta da değişiklik varsa birleştirilir.
     const onVisible = () => {
       if (!ready || isFrozen()) return
-      const dirty = signature(collect()) !== pushed
       if (document.visibilityState === 'hidden') {
-        if (dirty) (clearTimeout(timer), backup().catch(() => undefined))
+        clearTimeout(timer)
+        backup().catch(() => undefined)
         return
       }
       if (Date.now() - checked < MIN_GAP) return
       checked = Date.now()
       cloudGet<Backup>('u').then((b) => {
-        const now = signature(collect())
-        if (!alive || !b || b.t <= (useApp.getState().settings.syncAt ?? 0) || signature(b) === now) return
-        // Yanıt beklenirken yapılan değişiklik de korunur
-        if (dirty || now !== pushed) schedule()
-        else if (!alreadyApplied(b)) apply(b, syncCode())
+        if (!alive || isFrozen() || !b || b.t <= (useApp.getState().settings.syncAt ?? 0)) return
+        if (!receive(b)) schedule()
       }).catch(() => undefined)
     }
     document.addEventListener('visibilitychange', onVisible)
@@ -122,7 +185,7 @@ export function useCloudSync() {
     const unsub = [
       // Yalnızca yedeklenen alanlar: fiyat akışı sayacı sürekli sıfırlayıp yedeği sonsuza dek ertelemesin
       useApp.subscribe((s, p) => (APP_KEYS.some((k) => s[k] !== p[k]) || s.settings.tgToken !== p.settings.tgToken || s.settings.tgChat !== p.settings.tgChat) && schedule()),
-       usePaper.subscribe(schedule), usePine.subscribe(schedule), usePortfolio.subscribe(schedule),
+      usePaper.subscribe(schedule), usePine.subscribe(schedule), usePortfolio.subscribe(schedule),
     ]
     window.addEventListener(DIRTY_EVENT, schedule)
     return () => {

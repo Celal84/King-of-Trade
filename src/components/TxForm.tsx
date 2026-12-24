@@ -58,7 +58,8 @@ export default function TxForm({ draft, onClose }: { draft: TxDraft; onClose: ()
   }
   const submit = () => {
     if (!symbol) return setMsg('Sembol seçin')
-    if (!(q > 0) || !(p > 0)) return setMsg('Geçerli miktar ve fiyat girin')
+    // Bedelsiz paylar sıfır maliyetle kayıtlıdır
+    if (!(q > 0) || !(p > 0 || (p === 0 && editing?.price === 0))) return setMsg('Geçerli miktar ve fiyat girin')
     if (side === 'sell' && q > held + 1e-9) return setMsg(`Elinizde ${fmt(held, 2)} adet var; daha fazlası çıkarılamaz`)
     const when = new Date(date).getTime()
     const opt = (v: string) => (num(v) > 0 ? num(v) : undefined)
