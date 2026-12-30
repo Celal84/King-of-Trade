@@ -1,3 +1,4 @@
+import { numText, parseNum } from '../lib/num'
 import { useEffect, useMemo, useState } from 'react'
 import { BellPlus, Wallet } from 'lucide-react'
 import { MarketRouter } from '../adapters/MarketRouter'
@@ -8,7 +9,7 @@ import { displayName, getSymbol } from '../data/symbols'
 import { atr, breaker, kelly, plan } from '../lib/risk'
 import { fmt } from '../lib/candles'
 
-const num = (v: string) => parseFloat(v.replace(',', '.'))
+const num = parseNum
 /** VİOP sözleşme türleri ve 1 birim fiyat hareketinin TL karşılığı (genel değerler; kullanıcı değiştirebilir). */
 const FUTURES: [string, number][] = [['Pay vadeli (100 pay)', 100], ['BIST 30 endeks', 10], ['Dolar/TL (1.000 $)', 1000], ['Euro/TL (1.000 €)', 1000], ['Gram altın TL', 1], ['Diğer', 1]]
 
@@ -34,7 +35,7 @@ export default function PositionSizer() {
   useEffect(() => {
     let alive = true
     setVol(undefined)
-    setEntry(price ? String(price) : '')
+    setEntry(price ? numText(price) : '')
     setStop('')
     setMsg('')
     MarketRouter.getCandles(symbol, '1d').then((l) => alive && setVol(atr(l))).catch(() => undefined)
@@ -81,7 +82,7 @@ export default function PositionSizer() {
       <div className="flex items-center gap-1">
         <span className="text-mute">Stop önerisi:</span>
         <input className="inp w-12 h-7" inputMode="decimal" value={mult} aria-label="ATR çarpanı" onChange={(x) => setMult(x.target.value)} />
-        <button className="btn h-7 border border-line" disabled={!vol || !(e > 0)} onClick={() => vol && setStop(String(+(e - num(mult) * vol).toFixed(2)))}>× ATR altı</button>
+        <button className="btn h-7 border border-line" disabled={!vol || !(e > 0)} onClick={() => vol && setStop(numText(+(e - num(mult) * vol).toFixed(2)))}>× ATR altı</button>
       </div>
       {!p ? <p className="text-mute">Giriş ve giriş fiyatının altında bir stop girin.</p> : (
         <>

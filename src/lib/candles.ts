@@ -38,6 +38,22 @@ export const dropEmpty = (symbol: string, interval: string, list: Candle[]): Can
     ? list.filter((c) => c.volume > 0 || c.high !== c.low || c.open !== c.close)
     : list
 
+const STEP: Record<string, number> = { '1m': 60_000, '5m': 300_000, '15m': 900_000, '30m': 1_800_000, '60m': 3_600_000, '1wk': 604_800_000 }
+/** Kaynak, oluşmakta olan mumu dönem başıyla değil o anki saatle damgalayabilir: aynı döneme düşüyorsa önceki mumla birleşir,
+ *  değilse dönem başına yuvarlanır. Yoksa her yoklamada grafiğe yeni bir sahte mum eklenir. */
+export function alignTip(list: Candle[], interval: string): Candle[] {
+  const [p, l] = [list[list.length - 2], list[list.length - 1]]
+  if (!p || !l) return list
+  const month = (t: number) => new Date(t + 3 * 3_600_000).toISOString().slice(0, 7)
+  const step = STEP[interval]
+  const d = l.timestamp - p.timestamp
+  if (interval === '1mo' ? month(p.timestamp) === month(l.timestamp) : step && d < step * 0.9)
+    return [...list.slice(0, -2), { timestamp: p.timestamp, open: p.open, high: Math.max(p.high, l.high), low: Math.min(p.low, l.low), close: l.close, volume: Math.max(p.volume ?? 0, l.volume ?? 0) }]
+  // Dakikalık dilimlerde dönem başı, önceki muma göre hesaplanır (BIST saatlikleri :30'da başlar)
+  if (step && interval !== '1wk' && d % step) return [...list.slice(0, -1), { ...l, timestamp: p.timestamp + Math.floor(d / step) * step }]
+  return list
+}
+
 export function mergeCandle(list: Candle[], c: Candle): Candle[] {
   const last = list[list.length - 1]
   if (!last || c.timestamp > last.timestamp) return [...list, c]

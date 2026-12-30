@@ -1,3 +1,4 @@
+import { parseNum } from '../lib/num'
 import { useEffect, useMemo, useState } from 'react'
 import { Maximize2 } from 'lucide-react'
 import Modal from './Modal'
@@ -163,7 +164,7 @@ function Converter() {
   useEffect(() => set({ watchSymbols: ['USDTRY=X', 'EURTRY=X', 'GBPTRY=X', 'GAUTRY'] }), [set])
   // Her birimin TL karşılığı
   const rate: Record<string, number | undefined> = { TRY: 1, USD: prices['USDTRY=X']?.price, EUR: prices['EURTRY=X']?.price, GBP: prices['GBPTRY=X']?.price, XAU: prices.GAUTRY?.price }
-  const v = parseFloat(amount.replace(',', '.'))
+  const v = parseNum(amount)
   const tl = isFinite(v) && rate[from] ? v * rate[from]! : undefined
   return (
     <div className="p-2 space-y-2 text-xs">

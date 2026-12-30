@@ -12,7 +12,7 @@ export interface Tx { id: string; symbol: string; side: 'buy' | 'sell'; qty: num
   overrides?: string[]
 }
 /** Tahsil edilen net temettü (TL). */
-export interface Dividend { id: string; symbol: string; date: number; net: number; perShare: number; qty: number }
+export interface Dividend { id: string; symbol: string; date: number; net: number; perShare: number; qty: number; toCash?: boolean }
 export interface Position { symbol: string; qty: number; avg: number; cost: number; realized: number; since: number }
 
 interface PortfolioState {
@@ -50,8 +50,14 @@ export const usePortfolio = create<PortfolioState>()(
       remove: (id) => set((s) => ({ txs: s.txs.filter((t) => t.id !== id) })),
       removeSymbol: (symbol) => set((s) => ({ txs: s.txs.filter((t) => t.symbol !== symbol), divs: s.divs.filter((d) => d.symbol !== symbol), ignored: s.ignored.filter((x) => x.split(':')[1] !== symbol) })),
       divs: [],
-      addDiv: (d, toCash) => set((s) => ({ divs: [...s.divs.filter((x) => x.id !== d.id), d], cash: toCash ? +(s.cash + d.net).toFixed(2) : s.cash })),
-      removeDiv: (id) => set((s) => ({ divs: s.divs.filter((d) => d.id !== id) })),
+      addDiv: (d, toCash) => set((s) => {
+        const old = s.divs.find((x) => x.id === d.id)
+        return { divs: [...s.divs.filter((x) => x.id !== d.id), { ...d, toCash }], cash: +(s.cash - (old?.toCash ? old.net : 0) + (toCash ? d.net : 0)).toFixed(2) }
+      }),
+      removeDiv: (id) => set((s) => {
+        const old = s.divs.find((d) => d.id === id)
+        return { divs: s.divs.filter((d) => d.id !== id), cash: old?.toCash ? +(s.cash - old.net).toFixed(2) : s.cash }
+      }),
       ignored: [],
       ignore: (id) => set((s) => ({ ignored: [...new Set([...s.ignored, id])] })),
       addTxs: (list) => set((s) => {

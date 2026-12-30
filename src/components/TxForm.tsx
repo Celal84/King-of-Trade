@@ -1,3 +1,4 @@
+import { numText, parseNum } from '../lib/num'
 import { useMemo, useState } from 'react'
 import { Search } from 'lucide-react'
 import Modal from './Modal'
@@ -15,7 +16,7 @@ export const EXITS = ['Hedefe ulaştı', 'Stop oldu', 'Tez bozuldu', 'Süre dold
 const dayInput = (ms?: number) => (ms ? new Date(ms - new Date(ms).getTimezoneOffset() * 60_000).toISOString().slice(0, 10) : '')
 
 const localInput = (ms: number) => new Date(ms - new Date(ms).getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
-const num = (v: string) => parseFloat(v.replace(',', '.'))
+const num = parseNum
 
 /** Portföye alış/satış işlemi ekler veya var olan işlemi düzenler. */
 export default function TxForm({ draft, onClose }: { draft: TxDraft; onClose: () => void }) {
@@ -24,12 +25,12 @@ export default function TxForm({ draft, onClose }: { draft: TxDraft; onClose: ()
   const editing = txs.find((t) => t.id === draft.id)
   const [symbol, setSymbol] = useState(editing?.symbol ?? draft.symbol ?? '')
   const [side, setSide] = useState<'buy' | 'sell'>(editing?.side ?? draft.side ?? 'buy')
-  const [qty, setQty] = useState(editing ? String(editing.qty) : '')
-  const [price, setPrice] = useState(editing ? String(editing.price) : String(draft.price ?? prices[draft.symbol ?? '']?.price ?? ''))
+  const [qty, setQty] = useState(editing ? numText(editing.qty) : '')
+  const [price, setPrice] = useState(editing ? numText(editing.price) : numText(draft.price ?? prices[draft.symbol ?? '']?.price))
   const [date, setDate] = useState(localInput(editing?.date ?? Date.now()))
   const [note, setNote] = useState(editing?.note ?? '')
-  const [stop, setStop] = useState(String(editing?.stop ?? draft.stop ?? ''))
-  const [target, setTarget] = useState(String(editing?.target ?? draft.target ?? ''))
+  const [stop, setStop] = useState(numText(editing?.stop ?? draft.stop))
+  const [target, setTarget] = useState(numText(editing?.target ?? draft.target))
   const [setup, setSetup] = useState(editing?.setup ?? draft.setup ?? '')
   const [reason, setReason] = useState(editing?.reason ?? '')
   const [review, setReview] = useState(dayInput(editing?.review))
@@ -54,7 +55,7 @@ export default function TxForm({ draft, onClose }: { draft: TxDraft; onClose: ()
   const pick = (s: string) => {
     setSymbol(s)
     setPicking(false)
-    if (!price) setPrice(String(prices[s]?.price ?? ''))
+    if (!price) setPrice(numText(prices[s]?.price))
   }
   const submit = () => {
     if (!symbol) return setMsg('Sembol seçin')

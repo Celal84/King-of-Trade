@@ -1,6 +1,5 @@
 import type { Candle, Fundamentals, Quote, Timeframe, Universe } from '../types'
 import { aggregate, bucket, dropEmpty, monthBucket, type Bucket } from '../lib/candles'
-import { useApp } from '../store/app'
 import { cached, getJson } from './http'
 
 const BASE: string = import.meta.env.VITE_SNAPSHOT_URL || './data/'
@@ -18,10 +17,14 @@ interface QuoteFile { t: number; q: Record<string, [number, number]> }
 
 const safe = (s: string) => s.replace(/[^A-Za-z0-9]/g, '_')
 
+let latest: number | null = null
+/** Son okunan anlık görüntünün üretim zamanı; "gecikmeli" etiketi yalnızca veri gerçekten oradan geldiğinde gösterilir. */
+export const snapshotTime = () => latest
+
 async function load<T extends { t: number }>(path: string): Promise<T> {
   const bust = Math.floor(Date.now() / 120_000)
   const f = await cached(`snap:${path}`, TTL, () => getJson(`${BASE}${path}?v=${bust}`) as Promise<T>)
-  if (useApp.getState().snapshotAt !== f.t) useApp.getState().set({ snapshotAt: f.t })
+  latest = f.t
   return f
 }
 

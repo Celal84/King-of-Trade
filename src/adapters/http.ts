@@ -52,6 +52,11 @@ async function tryAll(url: string): Promise<unknown> {
       else preferred = i
       return j
     } catch (e) {
+      // Kendi sunucumuz "böyle bir veri yok" diyorsa sunucu çalışıyordur: uyarı gösterilmez, yedek vekiller denenmez
+      if (own && i === 0 && e instanceof Error && e.message === 'HTTP 404') {
+        markProxy(false)
+        throw e
+      }
       err = e
       if (own && i === 0) markProxy(true)
     }

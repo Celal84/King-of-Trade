@@ -27,10 +27,10 @@ export const useAlerts = create<AlertState>()(
       alerts: [],
       deleted: [],
       cloud: 'off',
-      add: (a) => set((s) => ({ alerts: [...s.alerts, { ...a, id: Math.random().toString(36).slice(2, 10), active: true }] })),
+      add: (a) => set((s) => ({ alerts: [...s.alerts, { ...a, id: Math.random().toString(36).slice(2, 10), active: true, updatedAt: Date.now() }] })),
       remove: (id) => set((s) => ({ alerts: s.alerts.filter((a) => a.id !== id), deleted: [...s.deleted, id].slice(-200) })),
-      update: (id, p) => set((s) => ({ alerts: patch(s.alerts, id, p) })),
-      rearm: (id) => set((s) => ({ alerts: patch(s.alerts, id, { active: true, armed: true, triggeredAt: undefined }) })),
+      update: (id, p) => set((s) => ({ alerts: patch(s.alerts, id, { ...p, updatedAt: Date.now() }) })),
+      rearm: (id) => set((s) => ({ alerts: patch(s.alerts, id, { active: true, armed: true, triggeredAt: undefined, updatedAt: Date.now() }) })),
     }),
     {
       name: 'kot:alerts',

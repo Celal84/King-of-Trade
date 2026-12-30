@@ -1,3 +1,4 @@
+import { numText, parseNum } from '../lib/num'
 import { useMemo, useState } from 'react'
 import { BellPlus, Eye, EyeOff, LineChart, Pencil, Plus, Trash2 } from 'lucide-react'
 import PaperTrading from './PaperTrading'
@@ -42,7 +43,7 @@ function Holdings({ onPick }: { onPick?: () => void }) {
   const slices = [...held.map((r, i) => ({ label: displayName(r.symbol), v: r.value * r.fx, color: COLORS[i % (COLORS.length - 1)] })), { label: 'Nakit', v: cash, color: '#5d6b82' }].filter((s) => s.v > 0)
   let offset = 0
   const editCash = () => {
-    const v = parseFloat((window.prompt('Nakit bakiye (TL):', String(cash)) ?? '').replace(',', '.'))
+    const v = parseNum(window.prompt('Nakit bakiye (TL):', numText(cash)) ?? '')
     if (isFinite(v) && v >= 0) setCash(v)
   }
   return (

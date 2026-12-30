@@ -3,6 +3,7 @@ import { ArrowUp, ChevronsDownUp, Maximize2, Trash2 } from 'lucide-react'
 import { ActionType, CandleType, DomPosition, OverlayMode, TooltipShowRule, YAxisType, dispose, init, registerIndicator, utils, type Chart, type OverlayCreate } from 'klinecharts'
 import type { Candle, CandleKind, Timeframe } from '../types'
 import { TF_LABEL } from '../types'
+import { closeOnly } from '../adapters/closes'
 import { MarketRouter } from '../adapters/MarketRouter'
 import { useApp } from '../store/app'
 import { useReplay } from '../store/replay'
@@ -777,7 +778,7 @@ export default function ChartPane({ index, multi }: { index: number; multi?: boo
       <div className="flex items-center gap-2 px-3 h-8 text-xs shrink-0">
         <span className="font-semibold text-txt">{displayName(symbol)}</span>
         {look.showStatus && <span className={`w-2 h-2 rounded-full shrink-0 ${open ? 'bg-up' : 'bg-mute'}`} title={open ? 'Piyasa açık' : 'Piyasa kapalı'} />}
-        <span className="text-mute truncate">{look.showName && <span className="hidden sm:inline">{info.name} · </span>}{TF_LABEL[tf]} · {shownCcy}</span>
+        <span className="text-mute truncate">{look.showName && <span className="hidden sm:inline">{info.name} · </span>}{TF_LABEL[tf]} · {shownCcy}{closeOnly.has(symbol) && status === 'ok' && <span title="Geçmiş mumlar yalnızca kapanış fiyatından çizilir; bugünün mumu gerçek değerlerdir">{window.matchMedia(MOBILE).matches ? ' · kapanış' : ' · kapanış verisi'}</span>}</span>
         {compare.filter((s) => s !== symbol).map((s, i) => (
           <button key={s} className="whitespace-nowrap hover:line-through" style={{ color: COMPARE_COLORS[i] }} title="Karşılaştırmadan çıkar"
             onClick={(e) => (e.stopPropagation(), useApp.getState().toggleCompare(s))}>● {displayName(s)}</button>
@@ -787,7 +788,7 @@ export default function ChartPane({ index, multi }: { index: number; multi?: boo
         {converted && lastClose !== undefined && <span className="ml-auto whitespace-nowrap tabular-nums">{fmt(lastClose, precisionOf(lastClose))} {shownCcy}</span>}
         {quote && !converted && (
           <span className={`ml-auto whitespace-nowrap ${quote.change >= 0 ? 'text-up' : 'text-down'}`} style={{ color: quote.change >= 0 ? look.up : look.down }}>
-            {fmt(quote.price)}{look.showChange && ` ${quote.change >= 0 ? '+' : ''}${fmt(quote.price - quote.price / (1 + quote.change / 100))} (${quote.change >= 0 ? '+' : ''}${fmt(quote.change, 2)}%)`}
+            {fmt(quote.price)}{look.showChange && ` ${quote.change >= 0 ? '+' : ''}${fmt(quote.price - quote.price / (1 + quote.change / 100), precisionOf(quote.price))} (${quote.change >= 0 ? '+' : ''}${fmt(quote.change, 2)}%)`}
           </span>
         )}
       </div>
@@ -857,9 +858,10 @@ export default function ChartPane({ index, multi }: { index: number; multi?: boo
       {status === 'loading' && <div className="absolute inset-0 top-8 flex items-center justify-center text-mute text-sm pointer-events-none">Yükleniyor…</div>}
       {status === 'error' && (
         <div className="absolute inset-0 top-8 z-20 flex flex-col items-center justify-center gap-2 text-sm text-center px-4">
-          <span className="text-mute">Veri alınamadı. İnternet bağlantınızı kontrol edip yeniden deneyin.</span>
+          <span className="text-mute">{/yalnızca/.test(failure) ? failure : 'Veri alınamadı. İnternet bağlantınızı kontrol edip yeniden deneyin.'}</span>
+          {/yalnızca/.test(failure) && <button className="btn bg-acc text-white px-4" onClick={(e) => (e.stopPropagation(), useApp.getState().set({ tf: '1d' }))}>Günlük grafiği aç</button>}
           <button className="btn border border-line" onClick={(e) => (e.stopPropagation(), setAttempt((n) => n + 1))}>Yeniden dene</button>
-          {failure && <span className="text-[10px] text-mute">Ayrıntı: {failure.slice(0, 80)}</span>}
+          {failure && !/yalnızca/.test(failure) && <span className="text-[10px] text-mute">Ayrıntı: {failure.slice(0, 80)}</span>}
         </div>
       )}
     </div>

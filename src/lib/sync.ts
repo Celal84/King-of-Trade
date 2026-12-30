@@ -16,7 +16,7 @@ const DEBOUNCE = 8_000
 const MIN_GAP = 60_000
 export const DIRTY_EVENT = 'kot:dirty'
 
-interface Backup { t: number; app: Record<string, unknown>; tg: [string, string]; ls: Record<string, string> }
+interface Backup { from?: number; t: number; app: Record<string, unknown>; tg: [string, string]; ls: Record<string, string> }
 
 export function collect(): Omit<Backup, 't'> {
   const st = useApp.getState()
@@ -53,6 +53,15 @@ const writeBase = ({ app, tg, ls }: Data) => {
 }
 const readBase = () => parsed(localStorage.getItem(BASE) ?? 'null') as Data | null
 
+type Pf = { state?: { cash?: number; divs?: { id: string; net: number; toCash?: boolean }[] } } | undefined
+/** İki cihaz da nakdi değiştirdiyse diğer cihazın nakde eklediği temettüler de hesaba katılır. */
+function addCash(out: Pf, base: Pf, mine: Pf, theirs: Pf) {
+  const [b, m, t] = [base?.state, mine?.state, theirs?.state]
+  if (!out?.state || !b || !m || !t || m.cash === b.cash || t.cash === b.cash || m.cash === t.cash) return
+  const known = new Set([...(b.divs ?? []), ...(m.divs ?? [])].map((d) => d.id))
+  out.state.cash = +((m.cash ?? 0) + (t.divs ?? []).filter((d) => d.toCash && !known.has(d.id)).reduce((a, d) => a + d.net, 0)).toFixed(2)
+}
+
 /** Bu cihazdaki ve sunucudaki değişiklikleri birleştirir. Çizimler tek tek, işlemler kimliğine göre birleşir. */
 export function mergeBackups(base: Data, mine: Data, theirs: Data): Data {
   const [b, m, t] = [tree(base), tree(mine), tree(theirs)]
@@ -60,9 +69,13 @@ export function mergeBackups(base: Data, mine: Data, theirs: Data): Data {
   for (const k of new Set([...Object.keys(m.ls), ...Object.keys(t.ls)])) {
     // Sanal hesapta nakit, emir ve pozisyon birbirine bağlıdır: parça parça değil bütün olarak alınır
     const v = k === 'kot:paper' ? (stable(m.ls[k]) === stable(b.ls[k]) ? t.ls[k] : m.ls[k]) : merge3(b.ls[k], m.ls[k], t.ls[k], k.startsWith(LS_PREFIX) ? 'drawings' : '')
+    if (k === 'kot:pf' && v) addCash(v as Pf, b.ls[k] as Pf, m.ls[k] as Pf, t.ls[k] as Pf)
     if (v !== undefined) ls[k] = typeof v === 'string' ? v : JSON.stringify(v)
   }
-  return { app: merge3(b.app, m.app, t.app) as Record<string, unknown>, tg: merge3(b.tg, m.tg, t.tg) as [string, string], ls }
+  const app = merge3(b.app, m.app, t.app) as Record<string, unknown>
+  // İki cihazda farklı listeler silinirse birleşim boş kalabilir
+  if (Array.isArray(app.lists) && !app.lists.length) app.lists = m.app.lists
+  return { app, tg: merge3(b.tg, m.tg, t.tg) as [string, string], ls }
 }
 
 const APPLIED = 'kot:applied'
@@ -97,8 +110,10 @@ function receive(b: Backup): boolean {
   const mine = collect()
   const base = readBase()
   const here = signature(mine)
+  // Gönderen bizim son halimizi görmeden yazdıysa (sunucu gecikmeli okuma) hiçbir şey silinmiş sayılmaz: iki taraf birleştirilir.
   // Ortak hal bilinmiyorsa (eski sürümden geçiş) sunucudaki geçerlidir
-  const next = !base || signature(base) === here ? b : { ...mergeBackups(base, mine, b), t: b.t }
+  const stale = b.from !== undefined && b.from < (useApp.getState().settings.syncAt ?? 0)
+  const next = stale ? { ...mergeBackups({ app: {}, tg: ['', ''], ls: {} }, mine, b), t: b.t } : !base || signature(base) === here ? b : { ...mergeBackups(base, mine, b), t: b.t }
   if (signature(next) !== here) {
     if (!alreadyApplied(b)) apply(next, syncCode(), b)
     return true
@@ -117,8 +132,9 @@ export async function backup(force = false): Promise<void> {
   if (remote && remote.t > (useApp.getState().settings.syncAt ?? 0) && receive(remote)) return
   const data = collect()
   // Cihaz saatleri farklı olsa da yeni yedek öncekinden daha yeni sayılır
-  const t = Math.max(Date.now(), (useApp.getState().settings.syncAt ?? 0) + 1)
-  await cloudPut('u', { t, ...data })
+  const from = useApp.getState().settings.syncAt ?? 0
+  const t = Math.max(Date.now(), from + 1)
+  await cloudPut('u', { t, from, ...data })
   pushed = signature(data)
   writeBase(data)
   lastPush = Date.now()

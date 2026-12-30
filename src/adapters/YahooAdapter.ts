@@ -1,8 +1,9 @@
 import type { Candle, Fundamentals, Quote, Timeframe } from '../types'
-import { aggregate, bucket, dropEmpty } from '../lib/candles'
+import { aggregate, alignTip, bucket, dropEmpty } from '../lib/candles'
 import { cached, hasLiveSource, proxiedJson } from './http'
-import { Snapshot } from './snapshot'
+import { Snapshot, snapshotTime } from './snapshot'
 import { ScannerAdapter } from './ScannerAdapter'
+import { NoCandles, closeCandles } from './closes'
 import { useApp } from '../store/app'
 
 const BASE = 'https://query1.finance.yahoo.com'
@@ -45,7 +46,10 @@ async function chart(symbol: string, interval: string, range: string) {
 async function withFallback<T>(live: () => Promise<T>, snap: () => Promise<T>, valid: (v: T) => boolean = () => true): Promise<T> {
   const liveFirst = hasLiveSource()
   const [first, second] = liveFirst ? [live, snap] : [snap, live]
-  const markLive = (isLive: boolean) => isLive && useApp.getState().snapshotAt !== null && useApp.getState().set({ snapshotAt: null })
+  const markLive = (isLive: boolean) => {
+    const at = isLive ? null : snapshotTime()
+    if (useApp.getState().snapshotAt !== at) useApp.getState().set({ snapshotAt: at })
+  }
   try {
     const v = await first()
     if (!valid(v)) throw new Error('boş')
@@ -71,7 +75,7 @@ const Live = {
       if (o == null || h == null || l == null || c == null) return
       out.push({ timestamp: t * 1000, open: o, high: Math.max(h, c), low: Math.min(l, c), close: c, volume: q.volume[i] ?? 0 })
     })
-    const list = dropEmpty(symbol, interval, out)
+    const list = alignTip(dropEmpty(symbol, interval, out), interval)
     return agg ? aggregate(list, bucket(agg)) : list
   },
 
@@ -144,9 +148,31 @@ function viaYahoo(symbols: string[]): Promise<Record<string, Quote>> {
 /** Yedek yol Worker kotasını harcar: aynı liste için en çok 10 saniyede bir çağrılır. */
 const fallback = (symbols: string[]) => cached(`yq:${[...symbols].sort().join(',')}`, FALLBACK_TTL, () => viaYahoo(symbols))
 
+/** Yahoo'nun tanımadığı semboller: her yoklamada yeniden denenmez. */
+const unknown = new Set<string>()
+
+async function candles(symbol: string, tf: Timeframe): Promise<Candle[]> {
+  if (unknown.has(symbol)) return closeCandles(symbol, tf)
+  let missing = false
+  try {
+    return await withFallback(() => Live.getCandles(symbol, tf).catch((e: unknown) => {
+      missing = e instanceof Error && e.message === 'HTTP 404'
+      throw e
+    }), () => Snapshot.getCandles(symbol, tf), notEmpty)
+  } catch (e) {
+    if (!symbol.endsWith('.IS')) throw e
+    return closeCandles(symbol, tf).then((list) => {
+      if (missing) unknown.add(symbol)
+      return list
+    }, (other: unknown) => {
+      if (missing && other instanceof NoCandles) unknown.add(symbol)
+      throw other instanceof NoCandles ? other : e
+    })
+  }
+}
+
 export const YahooAdapter = {
-  getCandles: (symbol: string, tf: Timeframe): Promise<Candle[]> =>
-    withFallback(() => Live.getCandles(symbol, tf), () => Snapshot.getCandles(symbol, tf), notEmpty),
+  getCandles: candles,
   /** Fiyatlar tek istekte doğrudan tarama kaynağından alınır; orada olmayan veya alınamayan semboller Yahoo'dan (Worker) gelir. */
   async getQuotes(symbols: string[]): Promise<Record<string, Quote>> {
     const direct = symbols.filter(ScannerAdapter.supports)
