@@ -1,5 +1,5 @@
 // Cloudflare Worker: Yahoo proxy (/?url=), mali tablolar (/fin), KAP (/kap, /kapd), KV belge deposu (/kv/a alarmlar, /kv/u senkron) ve zamanlanmış alarm kontrolü.
-import { ALARM_TTL, alarmMeta, diag, runAlarms } from './alarms.js'
+import { ALARM_TTL, alarmMeta, runAlarms } from './alarms.js'
 
 const ALLOWED = /^https:\/\/(query1|query2)\.finance\.yahoo\.com\//
 const CODE = /^[A-Z2-9]{20}$/
@@ -13,7 +13,7 @@ const UA = { 'User-Agent': 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 C
 const STOCK = /^[A-Z0-9]{3,6}$/
 const IS_YATIRIM = 'https://www.isyatirim.com.tr/_layouts/15/IsYatirim.Website/Common/Data.aspx/MaliTablo'
 const KAP = 'https://www.kap.org.tr/tr/api'
-const pass = (r, maxAge) => new Response(r.body, { status: r.status, headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${maxAge}` } })
+const pass = (r, maxAge) => new Response(r.body, { status: r.status, headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': r.ok ? `public, max-age=${maxAge}` : 'no-store' } })
 
 // Mali tablolar (İş Yatırım): /fin?code=THYAO&group=XI_29&periods=2026-9,2026-6,2026-3,2025-12
 async function financials(q) {
@@ -50,6 +50,16 @@ async function disclosure(q) {
   if (!/^\d{5,9}$/.test(id)) return new Response('Invalid query', { status: 400, headers: CORS })
   const r = await fetch(`https://www.kap.org.tr/tr/Bildirim/${id}`, { headers: { ...UA, Accept: 'text/html' }, cf: { cacheTtl: 86400, cacheEverything: true } })
   return new Response(r.body, { status: r.status, headers: { ...CORS, 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': `public, max-age=${r.ok ? 86400 : 60}` } })
+}
+
+// Günlük kapanış geçmişi (İş Yatırım), Yahoo'da olmayan semboller için: /hist?code=ALTINS1
+async function closes(q) {
+  const code = q.get('code') ?? ''
+  if (!/^[A-Z0-9]{3,8}$/.test(code)) return new Response('Invalid query', { status: 400, headers: CORS })
+  const to = `${new Date().getUTCFullYear() + 1}0101000000`
+  const from = `${new Date().getUTCFullYear() - 10}0101000000`
+  const r = await fetch(`https://www.isyatirim.com.tr/_Layouts/15/IsYatirim.Website/Common/ChartData.aspx/IndexHistoricalAll?period=1440&from=${from}&to=${to}&endeks=${code}`, { headers: UA, cf: { cacheTtl: 600, cacheEverything: true } })
+  return pass(r, 600)
 }
 
 // Haber başlıkları: /news (genel, Türkçe) veya /news?symbol=BIST:THYAO
@@ -92,7 +102,7 @@ async function store(request, env, kind, code) {
     } catch {
       return json('{"error":"biçim"}', 400)
     }
-    if (!doc?.alerts?.length) await env.KV.delete(key)
+    if (!doc?.alerts?.length && !doc?.deleted?.length) await env.KV.delete(key)
     else await env.KV.put(key, body, { expirationTtl: ALARM_TTL, metadata: alarmMeta(doc) })
   }
   return json('{"ok":true}')
@@ -116,10 +126,10 @@ export default {
     const url = new URL(request.url)
     if (url.pathname === '/news') return news(url.searchParams)
     if (url.pathname === '/div') return dividends(url.searchParams)
+    if (url.pathname === '/hist') return closes(url.searchParams)
     if (url.pathname === '/fin') return financials(url.searchParams)
     if (url.pathname === '/kap') return disclosures(url.searchParams)
     if (url.pathname === '/kapd') return disclosure(url.searchParams)
-    if (url.pathname === '/diag') return json(JSON.stringify(await diag(env)))
     const kv = url.pathname.match(/^\/kv\/([au])$/)
     return kv ? store(request, env, kv[1], url.searchParams.get('code')) : proxy(url.searchParams.get('url'))
   },

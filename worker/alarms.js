@@ -40,10 +40,18 @@ async function spark(budget, symbols, interval, range) {
   return out
 }
 
-/** Tanılama: alarm belgesi sayıları. */
-export async function diag(env) {
-  const { keys } = await env.KV.list({ prefix: 'a:', limit: 1000 })
-  return { alarmDocs: keys.length, withActive: keys.filter((k) => k.metadata?.a > 0).length, legacy: keys.filter((k) => !k.metadata).length }
+/** Yahoo'da bulunmayan BIST sembollerinin (ör. ALTIN) fiyatı tek istekte tarama kaynağından alınır. */
+async function scanMissing(budget, symbols, quotes) {
+  const lost = symbols.filter((s) => s.endsWith('.IS') && quotes[s]?.price == null)
+  if (!lost.length || budget.n <= 0) return
+  budget.n--
+  const r = await fetch('https://scanner.tradingview.com/turkey/scan', {
+    method: 'POST',
+    headers: HEADERS,
+    body: JSON.stringify({ symbols: { tickers: lost.map((s) => `BIST:${s.slice(0, -3)}`) }, columns: ['close', 'change'] }),
+  }).catch(() => null)
+  if (!r?.ok) return
+  for (const x of (await r.json()).data ?? []) quotes[`${x.s.slice(5)}.IS`] = { closes: [], price: x.d[0], change: x.d[1] }
 }
 
 async function telegram(tg, text) {
@@ -59,10 +67,13 @@ export async function runAlarms(env, now) {
   const { keys } = await env.KV.list({ prefix: 'a:', limit: 1000 })
   const users = []
   // Meta verisi olmayan (eski) belgeler bir kez okunur: boşsa silinir, doluysa meta verisiyle yeniden yazılır
-  for (const k of keys.filter((x) => !x.metadata || x.metadata.a > 0).slice(0, MAX_USERS)) {
+  // Sınırdan çok belge varsa her turda sıradaki dilim işlenir; kimse sürekli dışarıda kalmaz
+  const live = keys.filter((x) => !x.metadata || x.metadata.a > 0)
+  const from = live.length > MAX_USERS ? (Math.floor(now.getTime() / 300_000) * MAX_USERS) % live.length : 0
+  for (const k of [...live.slice(from), ...live.slice(0, from)].slice(0, MAX_USERS)) {
     const doc = await env.KV.get(k.name, 'json')
     if (!doc?.alerts?.length) {
-      await env.KV.delete(k.name)
+      if (!doc?.deleted?.length) await env.KV.delete(k.name)
       continue
     }
     if (!k.metadata) await env.KV.put(k.name, JSON.stringify(doc), { expirationTtl: ALARM_TTL, metadata: alarmMeta(doc) })
@@ -75,6 +86,7 @@ export async function runAlarms(env, now) {
   const budget = { n: MAX_FETCH }
   const yahoo = all.filter((a) => a.src === 'yahoo')
   const quotes = yahoo.length ? await spark(budget, uniq(yahoo.map((a) => a.symbol)), '1d', '1d') : {}
+  await scanMissing(budget, uniq(yahoo.map((a) => a.symbol)), quotes)
   const series = {}
   for (const tf of Object.keys(RANGE)) {
     const symbols = uniq(yahoo.filter((a) => a.tf === tf && a.conds.some(needsSeries)).map((a) => a.symbol))

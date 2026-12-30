@@ -27,7 +27,9 @@ export function pendingEvents(txs: Tx[], divs: Dividend[], ignored: string[], ac
     const day = new Date(at + TR).toISOString().slice(0, 10)
     const add = (kind: CorpEvent['kind'], rate: number, label: string) => {
       const id = `${kind}:${symbol}:${day}`
-      if (rate > 0 && !done.has(id)) out.push({ id, symbol, at, kind, held, rate, label })
+      // CSV'den veya elle girilmiş aynı günkü bedelsiz de işlenmiş sayılır
+      const entered = kind === 'bonus' && txs.some((t) => t.symbol === symbol && t.side === 'buy' && t.price === 0 && Math.floor((t.date + TR) / DAY) === Math.floor((at + TR) / DAY))
+      if (rate > 0 && !done.has(id) && !entered) out.push({ id, symbol, at, kind, held, rate, label })
     }
     add('bonus', a.bonus / 100, `Bedelsiz %${fmt(a.bonus, a.bonus % 1 ? 2 : 0)}`)
     add('rights', a.rights / 100, `Bedelli %${fmt(a.rights, a.rights % 1 ? 2 : 0)}`)

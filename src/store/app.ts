@@ -7,7 +7,7 @@ import { isKnown } from '../data/symbols'
 
 export type PanelTab = 'watch' | 'market' | 'scan' | 'fund' | 'paper' | 'test'
 /** symbols: sembol kodları ve `#Bölüm adı` biçiminde bölüm başlıkları, görüntülenme sırasıyla. */
-export interface WatchList { name: string; symbols: string[] }
+export interface WatchList { id?: string; name: string; symbols: string[] }
 export const SECTION = '#'
 export const isSection = (entry: string) => entry.startsWith(SECTION)
 /** Stil dizileri (colors, sizes, dashed, hidden) çizgi sayısı kadar eleman taşır. tfs: yalnızca bu zaman dilimlerinde göster. */
@@ -37,6 +37,18 @@ const freshLook = (l: ChartLook): ChartLook => ({
   axisText: l.axisText === '#787b86' ? DEFAULT_LOOK.axisText : l.axisText,
 })
 
+/** Listelere kalıcı kimlik: iki cihaz aynı listeye aynı kimliği verir; aynı adlı listeler ayrı kalır. */
+const withIds = (lists: WatchList[]) => {
+  const used = new Set(lists.map((l) => l.id))
+  return lists.map((l) => {
+    if (l.id) return l
+    let id = `l:${l.name}`
+    for (let n = 2; used.has(id); n++) id = `l:${l.name}#${n}`
+    used.add(id)
+    return { ...l, id }
+  })
+}
+
 export interface TxDraft { symbol?: string; side?: 'buy' | 'sell'; id?: string; price?: number; stop?: number; target?: number; setup?: string }
 
 interface Settings {
@@ -52,7 +64,7 @@ interface Settings {
 }
 
 const PANES = ['THYAO.IS', 'XU100.IS', 'GAUTRY', 'USDTRY=X', 'GARAN.IS', 'ASELS.IS']
-const DEFAULT_LIST: WatchList = { name: 'Favoriler', symbols: ['THYAO.IS', 'XU100.IS', 'GAUTRY', 'USDTRY=X'] }
+const DEFAULT_LIST: WatchList = { id: 'l:Favoriler', name: 'Favoriler', symbols: ['THYAO.IS', 'XU100.IS', 'GAUTRY', 'USDTRY=X'] }
 
 type Patch = 'layout' | 'tf' | 'ccy' | 'candleKind' | 'logScale' | 'magnet' | 'drawingsVisible' | 'tab' | 'watchSymbols' | 'snapshotAt' | 'listIdx' | 'drawColor' | 'drawSize' | 'editIndicator' | 'proxyDown' | 'percentScale' | 'look' | 'txForm' | 'alertSymbol' | 'tools'
 
@@ -201,7 +213,7 @@ export const useApp = create<AppState>()(
         next.splice(to, 0, item)
         return { ...l, symbols: next }
       })),
-      addList: (name) => set((st) => ({ lists: [...st.lists, { name, symbols: [] }], listIdx: st.lists.length })),
+      addList: (name) => set((st) => ({ lists: [...st.lists, { id: Math.random().toString(36).slice(2, 10), name, symbols: [] }], listIdx: st.lists.length })),
       renameList: (name) => set((st) => editList(st, (l) => ({ ...l, name }))),
       removeList: () => set((st) => (st.lists.length > 1 ? { lists: st.lists.filter((_, i) => i !== st.listIdx), listIdx: 0 } : {})),
       setSettings: (s) => set((st) => ({ settings: { ...st.settings, ...s } })),
@@ -210,7 +222,13 @@ export const useApp = create<AppState>()(
     {
       name: 'kot:app',
       storage: safeStorage(),
-      version: 4,
+      version: 5,
+      // Liste kalmamışsa (bozuk yedek) varsayılan liste konur; uygulama açılamaz hale gelmez
+      merge: (saved, current) => {
+        const s = { ...current, ...(saved as Partial<AppState>) }
+        const lists = withIds(s.lists?.length ? s.lists : current.lists)
+        return { ...s, lists, listIdx: s.listIdx < lists.length ? s.listIdx : 0 }
+      },
       migrate: (old) => {
         const o = old as Partial<AppState> & { favorites?: string[]; look?: Partial<ChartLook> & { grid?: boolean } }
         const grid = o.look?.grid ?? true
@@ -229,8 +247,9 @@ export const useApp = create<AppState>()(
   ),
 )
 
+const NONE: string[] = []
 /** Etkin listenin bölüm başlıkları dahil tüm girdileri. */
-export const useListEntries = () => useApp((s) => s.lists[s.listIdx]?.symbols ?? s.lists[0].symbols)
+export const useListEntries = () => useApp((s) => s.lists[s.listIdx]?.symbols ?? s.lists[0]?.symbols ?? NONE)
 /** Etkin listedeki semboller (bölüm başlıkları hariç). */
 export const useFavorites = () => {
   const entries = useListEntries()

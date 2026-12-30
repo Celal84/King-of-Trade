@@ -1,3 +1,4 @@
+import { numText, parseNum } from '../lib/num'
 import { useState } from 'react'
 import { Plus, Search, X } from 'lucide-react'
 import SymbolSearch from './SymbolSearch'
@@ -11,7 +12,7 @@ import { askNotificationPermission } from '../lib/notify'
 
 const MONTH = 30 * 86_400_000
 const localInput = (ms: number) => new Date(ms - new Date(ms).getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
-const num = (v: string) => parseFloat(v.replace(',', '.'))
+const num = parseNum
 
 /** Alarm oluşturma / düzenleme formu. */
 export default function AlertForm({ symbol: first, initial, onDone }: { symbol: string; initial?: Alert; onDone: () => void }) {
@@ -53,7 +54,7 @@ export default function AlertForm({ symbol: first, initial, onDone }: { symbol: 
     onDone()
   }
   const numInput = (value: number | undefined, on: (v: number) => void, cls = '') => (
-    <input className={`inp ${cls}`} inputMode="decimal" defaultValue={value} key={String(value)} onBlur={(e) => on(num(e.target.value))} />
+    <input className={`inp ${cls}`} inputMode="decimal" defaultValue={numText(value)} key={String(value)} onBlur={(e) => on(num(e.target.value))} />
   )
   if (picking) return <SymbolSearch onPick={(s) => (setSymbol(s), setPicking(false))} onClose={() => setPicking(false)} />
   return (

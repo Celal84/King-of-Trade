@@ -1,3 +1,4 @@
+import { parseNum } from '../lib/num'
 import { useState } from 'react'
 import { X } from 'lucide-react'
 import { useApp } from '../store/app'
@@ -17,8 +18,8 @@ export default function PaperTrading() {
   const w = walletOf(symbol)
   const last = prices[symbol]?.price
   const submit = () => {
-    const q = parseFloat(qty.replace(',', '.'))
-    const lp = parseFloat(limit.replace(',', '.'))
+    const q = parseNum(qty)
+    const lp = parseNum(limit)
     if (!(q > 0)) return setMsg('Geçerli miktar girin')
     if (type === 'market' && !last) return setMsg('Fiyat bekleniyor')
     if (type === 'limit' && !(lp > 0)) return setMsg('Geçerli limit fiyatı girin')

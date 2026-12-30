@@ -8,7 +8,7 @@ import { fmt } from '../lib/candles'
 import { beep, browserNotify, telegram } from '../lib/notify'
 import { displayName, getSymbol } from '../data/symbols'
 
-interface Remote { alerts: Alert[] }
+interface Remote { alerts: Alert[]; deleted?: string[] }
 const SERIES_EVERY = 4
 
 const message = (a: Alert) => `🔔 King of Trade: ${displayName(a.symbol)} · ${a.message?.trim() || alertText(a)}`
@@ -45,16 +45,21 @@ let pushed = ''
 let onServer = false
 const payload = () => {
   const { tgToken, tgChat } = useApp.getState().settings
-  const alerts = useAlerts.getState().alerts.map((a) => ({ ...a, src: getSymbol(a.symbol).source, label: message(a) }))
-  return JSON.stringify({ tg: { token: tgToken, chat: tgChat }, alerts })
+  const { alerts: list, deleted } = useAlerts.getState()
+  const alerts = list.map((a) => ({ ...a, src: getSymbol(a.symbol).source, label: message(a) }))
+  return JSON.stringify({ tg: { token: tgToken, chat: tgChat }, alerts, deleted })
 }
 
 async function push() {
-  const body = payload()
+  let body = payload()
   if (body === pushed || !cloudReady()) return
-  const count = useAlerts.getState().alerts.length
+  // Silinen kimlikler de taşınır: diğer cihaz silinen alarmı geri yazmasın
+  const count = useAlerts.getState().alerts.length + useAlerts.getState().deleted.length
   if (!count && !onServer) return void useAlerts.setState({ cloud: 'ok' })
   try {
+    // Göndermeden önce diğer cihazın silme ve düzenlemeleri alınır
+    await pull()
+    body = payload()
     await cloudPut('a', JSON.parse(body))
     pushed = body
     onServer = count > 0
@@ -69,12 +74,22 @@ async function pull() {
   if (!cloudReady()) return
   const remote = await cloudGet<Remote>('a').catch(() => undefined)
   if (remote === undefined) return void useAlerts.setState({ cloud: 'err' })
-  onServer = !!remote?.alerts?.length
-  const { alerts, deleted } = useAlerts.getState()
+  onServer = !!(remote?.alerts?.length || remote?.deleted?.length)
+  const st = useAlerts.getState()
+  const deleted = [...new Set([...st.deleted, ...(remote?.deleted ?? [])])].slice(-200)
+  const alerts = st.alerts.filter((a) => !deleted.includes(a.id))
+  if (alerts.length !== st.alerts.length || deleted.length !== st.deleted.length) useAlerts.setState({ alerts, deleted })
   const server = new Map((remote?.alerts ?? []).map((a) => [a.id, a]))
   const fired: Alert[] = []
+  let changed = false
   const merged = alerts.map((a) => {
     const r = server.get(a.id)
+    // Diğer cihazda daha yeni düzenlenen alarm olduğu gibi alınır
+    if (r && (r.updatedAt ?? 0) > (a.updatedAt ?? 0)) {
+      changed = true
+      const { src: _s, label: _l, ...rest } = r as Alert & { src?: string; label?: string }
+      return rest
+    }
     if (!r || (r.triggeredAt ?? 0) <= (a.triggeredAt ?? 0)) return a
     fired.push(a)
     return { ...a, active: r.active, armed: r.armed, triggeredAt: r.triggeredAt }
@@ -82,7 +97,7 @@ async function pull() {
   const known = new Set(alerts.map((a) => a.id))
   const added = [...server.values()].filter((r) => !known.has(r.id) && !deleted.includes(r.id))
     .map(({ src: _s, label: _l, ...rest }: Alert & { src?: string; label?: string }) => rest)
-  if (fired.length || added.length) useAlerts.setState({ alerts: [...merged, ...added] })
+  if (changed || fired.length || added.length) useAlerts.setState({ alerts: [...merged, ...added] })
   useAlerts.setState({ cloud: 'ok' })
   fired.forEach((a) => announce(a, false))
 }

@@ -17,6 +17,7 @@ export interface Alert {
   conds: Cond[]
   active: boolean
   triggeredAt?: number
+  updatedAt?: number
   /** Her seferinde tetiklen: koşul bir kez yanlış olmadan yeniden tetiklenmez (armed). */
   repeat?: boolean
   armed?: boolean
