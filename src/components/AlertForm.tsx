@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Plus, Search, X } from 'lucide-react'
 import SymbolSearch from './SymbolSearch'
 import { alertTf, useAlerts } from '../store/alerts'
-import { useApp } from '../store/app'
+import { usePick } from '../store/app'
 import { displayName, getSymbol } from '../data/symbols'
 import { fmt } from '../lib/candles'
 import { ALERT_TFS, OP_LABEL, SRC_LABEL, alertText, kindOf, opsFor, shapeOf, type Alert, type AlertTf, type Cond, type Op, type Rhs, type Src } from '../lib/alertEval'
@@ -16,7 +16,7 @@ const num = parseNum
 
 /** Alarm oluşturma / düzenleme formu. */
 export default function AlertForm({ symbol: first, initial, onDone }: { symbol: string; initial?: Alert; onDone: () => void }) {
-  const { tf, prices, settings } = useApp()
+  const { tf, prices, settings } = usePick('tf', 'prices', 'settings')
   const { add, update } = useAlerts()
   const [symbol, setSymbol] = useState(initial?.symbol ?? first)
   const price = prices[symbol]?.price

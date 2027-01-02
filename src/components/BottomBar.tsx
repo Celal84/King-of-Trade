@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { CalendarSearch, Camera, ChartSpline, ChevronsRight, FoldVertical, Maximize, MoveVertical, Percent, RotateCcw, SlidersHorizontal, StickyNote, UnfoldVertical, ZoomIn, ZoomOut, type LucideIcon } from 'lucide-react'
 import Menu, { MenuRow, MenuTitle } from './Menu'
 import { displayName } from '../data/symbols'
-import { useApp } from '../store/app'
+import { usePick } from '../store/app'
 import { paneApis } from '../lib/chartRegistry'
 import type { Timeframe } from '../types'
 
@@ -10,7 +10,7 @@ const DAY = 86_400_000
 const ytd = () => Date.now() - new Date(new Date().getFullYear(), 0, 1).getTime()
 const RANGES: [string, Timeframe, () => number][] = [
   ['1G', '5m', () => DAY], ['5G', '15m', () => 5 * DAY], ['1A', '1h', () => 31 * DAY], ['3A', '1d', () => 92 * DAY], ['6A', '1d', () => 183 * DAY],
-  ['YBB', '1d', ytd], ['1Y', '1d', () => 366 * DAY], ['5Y', '1w', () => 5 * 366 * DAY], ['Tümü', '1w', () => 100 * 366 * DAY],
+  ['YBB', '1d', ytd], ['1Y', '1d', () => 366 * DAY], ['5Y', '1w', () => 5 * 366 * DAY], ['Tümü', '1M', () => 100 * 366 * DAY],
 ]
 
 function Clock() {
@@ -24,7 +24,7 @@ function Clock() {
 
 /** Alt çubuk: hazır aralıklar ve ölçek; seyrek kullanılan grafik işlemleri ⋯ menüsündedir. */
 export default function BottomBar({ mobile }: { mobile: boolean }) {
-  const { active, logScale, percentScale, panes, notes, setNote, set } = useApp()
+  const { active, logScale, percentScale, panes, notes, setNote, set } = usePick('active', 'logScale', 'percentScale', 'panes', 'notes', 'setNote', 'set')
   const dateRef = useRef<HTMLInputElement>(null)
   const editNote = () => {
     const text = window.prompt(`${displayName(panes[active])} için not (boş bırakırsanız silinir):`, notes[panes[active]] ?? '')

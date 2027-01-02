@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Check, Plus, Star } from 'lucide-react'
 import Modal from './Modal'
 import { CATEGORIES, SYMBOLS, displayName, fold } from '../data/symbols'
-import { useApp, useFavorites } from '../store/app'
+import { usePick, useFavorites } from '../store/app'
 import type { Category } from '../types'
 
 const LIMIT = 80
@@ -10,7 +10,7 @@ const LIMIT = 80
 export default function SymbolSearch({ onClose, compareMode, addMode, onPick }: { onClose: () => void; compareMode?: boolean; addMode?: boolean; onPick?: (symbol: string) => void }) {
   const [q, setQ] = useState('')
   const [cat, setCat] = useState<Category | 'ALL'>('ALL')
-  const { toggleFavorite, setSymbol, compare, toggleCompare, lists, listIdx } = useApp()
+  const { toggleFavorite, setSymbol, compare, toggleCompare, lists, listIdx } = usePick('toggleFavorite', 'setSymbol', 'compare', 'toggleCompare', 'lists', 'listIdx')
   const favorites = useFavorites()
   const list = useMemo(() => {
     const t = fold(q.trim())

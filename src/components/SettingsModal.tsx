@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import Modal from './Modal'
-import { DEFAULT_LOOK, useApp, type ChartLook } from '../store/app'
+import { DEFAULT_LOOK, usePick, type ChartLook } from '../store/app'
 import { usePaper } from '../store/paper'
 import { askNotificationPermission, beep, telegram } from '../lib/notify'
 import CloudSyncSection from './CloudSyncSection'
@@ -18,7 +18,7 @@ const Row = ({ label, children }: { label: string; children: ReactNode }) => (
 )
 
 export default function SettingsModal({ onClose }: { onClose: () => void }) {
-  const { settings, setSettings, look, candleKind, logScale, percentScale, magnet, drawColor, drawSize, set } = useApp()
+  const { settings, setSettings, look, candleKind, logScale, percentScale, magnet, drawColor, drawSize, set } = usePick('settings', 'setSettings', 'look', 'candleKind', 'logScale', 'percentScale', 'magnet', 'drawColor', 'drawSize', 'set')
   const reset = usePaper((s) => s.reset)
   const [tab, setTab] = useState<Tab>('symbol')
   const [msg, setMsg] = useState('')

@@ -24,8 +24,14 @@ export default defineConfig({
           { src: 'icon.svg', sizes: 'any', type: 'image/svg+xml' },
         ],
       },
-      workbox: { globPatterns: ['**/*.{js,css,html,svg,png}'], maximumFileSizeToCacheInBytes: 4_000_000 },
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,svg,png}'],
+        // Pine motoru (825 KB) yalnızca kullanılınca indirilir ve saklanır; her sürümde herkese yeniden indirilmez
+        globIgnores: ['**/pinets*'],
+        runtimeCaching: [{ urlPattern: /assets\/pinets.*\.js$/, handler: 'CacheFirst', options: { cacheName: 'pine', expiration: { maxEntries: 2 } } }],
+      },
     }),
   ],
-  build: { chunkSizeWarningLimit: 1500 },
+  // Nadiren değişen kütüphaneler ayrı dosyada: sürüm güncellemesinde yeniden indirilmez
+  build: { chunkSizeWarningLimit: 1500, rollupOptions: { output: { manualChunks: { react: ['react', 'react-dom', 'zustand'], klinecharts: ['klinecharts'] } } } },
 })

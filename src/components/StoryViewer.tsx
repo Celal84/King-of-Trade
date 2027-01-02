@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { ExternalLink, LineChart, X } from 'lucide-react'
 import type { Picks } from './Stories'
 import type { Candle } from '../types'
-import { useApp } from '../store/app'
+import { useApp, usePick } from '../store/app'
 import { usePortfolio } from '../store/portfolio'
 import { MarketRouter } from '../adapters/MarketRouter'
 import { openRows } from '../lib/heat'
@@ -88,7 +88,7 @@ export default function StoryViewer({ symbols, start, picks, onSeen, onClose }: 
   const [cards, setCards] = useState<Record<number, KapCard>>({})
   const [pause, setPause] = useState(false)
   const down = useRef<{ x: number; y: number; t: number } | null>(null)
-  const { setSymbol } = useApp()
+  const { setSymbol } = usePick('setSymbol')
   const symbol = symbols[at.s]
   const list = picks[symbol]
   const count = 1 + Math.max(1, list?.length ?? 1)

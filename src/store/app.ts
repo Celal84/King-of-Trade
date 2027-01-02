@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import { useShallow } from 'zustand/react/shallow'
 import { safeStorage } from '../lib/storage'
 import type { CandleKind, Ccy, Layout, Quote, Timeframe } from '../types'
 import { isKnown } from '../data/symbols'
@@ -217,7 +218,11 @@ export const useApp = create<AppState>()(
       renameList: (name) => set((st) => editList(st, (l) => ({ ...l, name }))),
       removeList: () => set((st) => (st.lists.length > 1 ? { lists: st.lists.filter((_, i) => i !== st.listIdx), listIdx: 0 } : {})),
       setSettings: (s) => set((st) => ({ settings: { ...st.settings, ...s } })),
-      setPrices: (p) => set((st) => ({ prices: { ...st.prices, ...p } })),
+      setPrices: (p) => set((st) => {
+        // Değişmeyen fiyatlar eski nesnelerini korur; hiçbiri değişmediyse ekran yeniden çizilmez
+        const next = Object.entries(p).filter(([k, q]) => st.prices[k]?.price !== q.price || st.prices[k]?.change !== q.change)
+        return next.length ? { prices: { ...st.prices, ...Object.fromEntries(next) } } : st
+      }),
     }),
     {
       name: 'kot:app',
@@ -246,6 +251,10 @@ export const useApp = create<AppState>()(
     },
   ),
 )
+
+/** Yalnızca istenen alanlar değişince yeniden çizim: `useApp()` her fiyat güncellemesinde tetiklenir. */
+export const usePick = <K extends keyof AppState>(...keys: K[]): Pick<AppState, K> =>
+  useApp(useShallow((s) => Object.fromEntries(keys.map((k) => [k, s[k]])) as Pick<AppState, K>))
 
 const NONE: string[] = []
 /** Etkin listenin bölüm başlıkları dahil tüm girdileri. */

@@ -45,26 +45,55 @@ export const MarketRouter = {
 
   getFundamentals: (symbol: string): Promise<Fundamentals> => YahooAdapter.getFundamentals(symbol),
 
-  /** Son mumu yoklar. Kota için: arka plandaki paneller (`slow`) ve kapalı piyasalar seyrek yoklanır; mum değişmedikçe
-   *  aralık 8 → 16 → 24 → 32 saniyeye uzar, değişince 8 saniyeye döner. */
-  subscribe(symbol: string, tf: Timeframe, cb: (c: Candle) => void, ccy: Ccy = 'ORG', slow: () => boolean = () => false): () => void {
+  /** Son mumlar (en az ikisi); grafik yoklaması için. */
+  async getTail(symbol: string, tf: Timeframe, ccy: Ccy = 'ORG'): Promise<Candle[]> {
+    const fx = fxOf(symbol, ccy)
+    const own = ADAPTERS[getSymbol(symbol).source].getTail(symbol, tf)
+    if (!fx) return own
+    const [list, rates] = await Promise.all([own, YahooAdapter.getTail(fx[0], tf)])
+    return combine({ op: fx[1], k: 1 }, list, rates)
+  },
+
+  /** Son mumları yoklar. Kota için: arka plandaki paneller (`slow`) ve kapalı piyasalar seyrek yoklanır; mum değişmedikçe
+   *  aralık 8 → 16 → 24 → 32 saniyeye uzar, değişince 8 saniyeye döner. Uygulamaya dönülünce hemen yoklanır. */
+  subscribe(symbol: string, tf: Timeframe, cb: (tail: Candle[]) => void, ccy: Ccy = 'ORG', slow: () => boolean = () => false): () => void {
     let tick = 0
     let skip = 0
     let still = 0
     let last = ''
-    const id = setInterval(() => {
-      tick++
-      if (document.hidden || (!marketOpen(symbol) && tick % IDLE_EVERY) || (slow() && tick % SLOW_EVERY) || skip-- > 0) return
-      MarketRouter.getCandles(symbol, tf, ccy).then((l) => {
+    let alive = true
+    let busy = false
+    let fails = 0
+    const poll = () => {
+      // Yavaş bağlantıda istekler üst üste binmez
+      if (busy) return
+      busy = true
+      // Açık piyasada boş yanıt gelirse (kaynağın kısa aralık kusuru) tam liste istenir
+      MarketRouter.getTail(symbol, tf, ccy).then((l) => (l.length || !marketOpen(symbol) ? l : MarketRouter.getCandles(symbol, tf, ccy))).then((l) => {
         const c = l[l.length - 1]
-        if (!c) return
+        fails = 0
+        if (!c || !alive) return
         const sig = `${c.timestamp}:${c.close}:${c.volume}`
         still = sig === last ? Math.min(still + 1, MAX_BACKOFF) : 0
         skip = still
         last = sig
-        cb(c)
-      }).catch(() => undefined)
+        cb(l)
+      }).catch(() => {
+        // Art arda üç hatada yedekli yol denenir: grafik sessizce durmaz, gerekiyorsa "gecikmeli" etiketi çıkar
+        if (++fails % 3 === 0) return MarketRouter.getCandles(symbol, tf, ccy).then((l) => void (alive && cb(l)), () => undefined)
+      }).finally(() => (busy = false))
+    }
+    const id = setInterval(() => {
+      tick++
+      if (document.hidden || (!marketOpen(symbol) && tick % IDLE_EVERY) || (slow() && tick % SLOW_EVERY) || skip-- > 0) return
+      poll()
     }, POLL_MS)
-    return () => clearInterval(id)
+    const back = () => !document.hidden && poll()
+    document.addEventListener('visibilitychange', back)
+    return () => {
+      alive = false
+      clearInterval(id)
+      document.removeEventListener('visibilitychange', back)
+    }
   },
 }

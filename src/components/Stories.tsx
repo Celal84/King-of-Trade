@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useState } from 'react'
-import StoryViewer from './StoryViewer'
-import { isSection, useApp } from '../store/app'
+import { Suspense, useEffect, useMemo, useState } from 'react'
+import { lazyPart } from '../lib/lazy'
+import { isSection, usePick } from '../store/app'
 import { positionsOf, usePortfolio } from '../store/portfolio'
 import { companyDataReady, getDisclosures } from '../lib/company'
 import { pickImportant } from '../lib/kap'
 import { displayName, isIndex } from '../data/symbols'
 import { fmt } from '../lib/candles'
 
+const StoryViewer = lazyPart(() => import('./StoryViewer'))
 const SEEN = 'kot:seen'
 const MAX = 15
 export type Picks = ReturnType<typeof pickImportant>
@@ -21,7 +22,7 @@ const readSeen = (): Record<string, number> => {
 /** Hisse hikâyeleri: portföydeki (yoksa listedeki) hisseler yuvarlak kartlar halinde; renkli halka görülmemiş önemli KAP bildirimi demektir. */
 export default function Stories({ className = '' }: { className?: string }) {
   const txs = usePortfolio((s) => s.txs)
-  const { lists, listIdx, prices } = useApp()
+  const { lists, listIdx, prices } = usePick('lists', 'listIdx', 'prices')
   const symbols = useMemo(() => {
     const stock = (s: string) => s.endsWith('.IS') && !isIndex(s)
     const held = positionsOf(txs).filter((p) => p.qty > 0 && stock(p.symbol)).map((p) => p.symbol)
@@ -77,7 +78,7 @@ export default function Stories({ className = '' }: { className?: string }) {
           )
         })}
       </div>
-      {open !== null && <StoryViewer symbols={symbols} start={open} picks={picks} onSeen={mark} onClose={() => setOpen(null)} />}
+      {open !== null && <Suspense fallback={null}><StoryViewer symbols={symbols} start={open} picks={picks} onSeen={mark} onClose={() => setOpen(null)} /></Suspense>}
     </>
   )
 }

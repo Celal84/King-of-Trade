@@ -3,11 +3,12 @@ import { ArrowUp, ChevronsDownUp, Maximize2, Trash2 } from 'lucide-react'
 import { ActionType, CandleType, DomPosition, OverlayMode, TooltipShowRule, YAxisType, dispose, init, registerIndicator, utils, type Chart, type OverlayCreate } from 'klinecharts'
 import type { Candle, CandleKind, Timeframe } from '../types'
 import { TF_LABEL } from '../types'
-import { closeOnly } from '../adapters/closes'
+import { NoCandles, closeOnly } from '../adapters/closes'
+import { recall, remember } from '../lib/candleCache'
 import { MarketRouter } from '../adapters/MarketRouter'
 import { useApp } from '../store/app'
 import { useReplay } from '../store/replay'
-import { heikinAshi, mergeCandle, fmt } from '../lib/candles'
+import { heikinAshi, isDelayed, mergeCandle, mergeTail, fmt } from '../lib/candles'
 import { COMPARE_COLORS, COMPARE_SLOTS, DARK, drawingStyles, extOf, lineStyle, MAIN_PANE_INDICATORS, setupKline } from '../lib/klineSetup'
 import { paneApis } from '../lib/chartRegistry'
 import { loadDrawings, saveDrawings, type SavedDrawing } from '../lib/drawings'
@@ -33,6 +34,7 @@ const DEFAULT_BAR = 8
 const PAN_START = 12
 const MIN_PANE = 30
 const PANE_HEIGHT = 90
+const RETRY_MS = 12_000
 
 type PineRows = Map<number, Record<string, number>>
 
@@ -65,6 +67,8 @@ export default function ChartPane({ index, multi }: { index: number; multi?: boo
   const el = useRef<HTMLDivElement>(null)
   const chart = useRef<Chart | null>(null)
   const raw = useRef<Candle[]>([])
+  /** Oynatma sırasında gelen tam liste; oynatma bitince uygulanır. */
+  const held = useRef<Candle[] | null>(null)
   const ids = useRef(new Set<string>())
   const indis = useRef(new Map<string, string>())
   const hover = useRef<number | null>(null)
@@ -81,6 +85,8 @@ export default function ChartPane({ index, multi }: { index: number; multi?: boo
   const [status, setStatus] = useState<'loading' | 'ok' | 'error'>('loading')
   const [lastClose, setLastClose] = useState<number>()
   const [failure, setFailure] = useState('')
+  /** Ekrandaki mumlar cihazdaki kayıttan geliyorsa kayıt zamanı; canlı veri gelince null. */
+  const [savedAt, setSavedAt] = useState<number | null>(null)
   const [attempt, setAttempt] = useState(0)
   const [axis, setAxis] = useState({ width: 0, height: 0 })
   const [panes, setPanes] = useState<{ name: string; pane: string; top: number; height: number }[]>([])
@@ -474,6 +480,10 @@ export default function ChartPane({ index, multi }: { index: number; multi?: boo
     })
     const unsubReplay = useReplay.subscribe((s, p) => {
       if (s.pane !== index) return
+      if (!s.active && p.active && held.current) {
+        raw.current = held.current
+        held.current = null
+      }
       const v = view(raw.current)
       if (s.active && !p.active) useReplay.getState().set({ length: v.length })
       else if (!s.active && p.active) c.applyNewData(v)
@@ -501,41 +511,130 @@ export default function ChartPane({ index, multi }: { index: number; multi?: boo
     if (rp.active && rp.pane === index) rp.set({ active: false, playing: false, selecting: false, cursor: -1 })
     const daily = tf === '1d' || tf === '1w'
     c.setCustomApi({ formatDate: (dtf, ts, format) => utils.formatDate(dtf, ts, daily ? format.replace(' HH:mm', '') : format) })
-    MarketRouter.getCandles(symbol, tf, ccy)
-      .then((list) => {
-        if (!alive) return
-        raw.current = list
-        c.setPriceVolumePrecision(precisionOf(list.at(-1)?.close), 2)
-        c.applyNewData(view(list))
+    const key = `${symbol}|${tf}|${ccy}`
+    let retry: ReturnType<typeof setTimeout> | undefined
+    let painted = false
+    const replaying = () => useReplay.getState().active && useReplay.getState().pane === index
+    let subscribed = false
+    let wait = RETRY_MS
+    let gapAt = 0
+    let gapWait = 8_000
+    held.current = null
+    const paint = (list: Candle[]) => {
+      raw.current = list
+      // Yeniden çizimde kullanıcının baktığı yer ve yarım kalan çizim korunur
+      const range = painted ? c.getVisibleRange() : null
+      const shownTo = range && range.to < c.getDataList().length ? c.getDataList()[range.to - 1]?.timestamp : undefined
+      c.setPriceVolumePrecision(precisionOf(list.at(-1)?.close), 2)
+      c.applyNewData(view(list))
+      if (!painted) {
         c.removeOverlay({ groupId: 'kot-bt' })
         restore()
         autoPrice()
-        measure()
-        applyFit()
-        setStatus(list.length ? 'ok' : 'error')
+      }
+      measure()
+      applyFit()
+      if (shownTo !== undefined) c.scrollToTimestamp(shownTo)
+      painted = true
+      setStatus(list.length ? 'ok' : 'error')
+      setLastClose(list.at(-1)?.close)
+    }
+    /** Yeni mumları grafiğin konumunu bozmadan ekler; arada boşluk varsa false döner. */
+    const extend = (tail: Candle[]) => {
+      const m = mergeTail(raw.current, tail)
+      if (!m) return false
+      if (!m.fresh.length) return true
+      raw.current = [...m.list.slice(0, -1), withQuote(m.list[m.list.length - 1])]
+      setLastClose(raw.current[raw.current.length - 1].close)
+      if (!replaying()) view(raw.current).slice(-m.fresh.length).forEach((k) => c.updateData(k))
+      return true
+    }
+    const again = (ms: number) => {
+      clearTimeout(retry)
+      retry = setTimeout(() => {
+        // Arka plandayken beklenir; öne gelince `wake` yeniden dener
+        if (!document.hidden) void load()
+      }, ms)
+    }
+    const load = (): Promise<void> => MarketRouter.getCandles(symbol, tf, ccy)
+      .then((list) => {
+        if (!alive) return
+        clearTimeout(retry)
+        retry = undefined
+        const late = isDelayed(list)
+        if (late) {
+          // Canlı yanıt yolda olabilir: kısa süre sonra, gelmezse artan aralıkla yeniden denenir
+          again(wait === RETRY_MS ? 2_500 : wait)
+          wait = Math.min(wait * 2, 60_000)
+        } else {
+          wait = RETRY_MS
+          void remember(key, list)
+        }
+        // Gecikmeli ve daha kısa liste, ekrandaki kayıttan yeni değilse kaydın yerini almaz
+        const tip = raw.current[raw.current.length - 1]
+        const keep = late && painted && tip && (list.at(-1)?.timestamp ?? 0) <= tip.timestamp
+        if (!keep) {
+          if (!late) setSavedAt(null)
+          // Geçmiş aynıysa yalnızca yeni mumlar eklenir; daha eskiye uzanan liste baştan çizilir
+          const old = raw.current[raw.current.length - 2]
+          const from = painted && old ? list.findIndex((k) => k.timestamp === old.timestamp) : -1
+          const same = from >= 0 && Math.abs(list[from].close / old.close - 1) < 1e-4 && list[0].timestamp >= raw.current[0].timestamp
+          if (!same || list.length - from > 8 || !extend(list.slice(from))) {
+            // Oynatma sırasında liste değişirse imleç başka tarihe kayar: çıkışta uygulanır
+            if (replaying()) held.current = list
+            else paint(list)
+          }
+        }
         const last = list.at(-1)
-        setLastClose(last?.close)
         const st0 = useApp.getState()
         if (last && !converted && !st0.prices[symbol]) st0.setPrices({ [symbol]: { price: last.close, change: 0 } })
-        unsub = MarketRouter.subscribe(symbol, tf, (k) => {
-          raw.current = mergeCandle(raw.current, withQuote(k))
-          const tip = raw.current[raw.current.length - 1]
-          setLastClose(tip.close)
-          const r = useReplay.getState()
-          if (r.active && r.pane === index) return
-          c.updateData(view(raw.current).at(-1)!)
+        if (subscribed) return
+        subscribed = true
+        unsub = MarketRouter.subscribe(symbol, tf, (tail) => {
+          if (extend(tail)) return void (gapWait = 8_000)
+          // Arada boşluk var: tam liste istenir, düzelmezse istekler seyrekleşir
+          if (Date.now() < gapAt) return
+          gapAt = Date.now() + gapWait
+          gapWait = Math.min(gapWait * 2, 120_000)
+          void load()
         }, ccy, () => useApp.getState().active !== index)
       })
       .catch((e: unknown) => {
         if (!alive) return
+        const text = e instanceof Error ? e.message : String(e)
+        // Bağlantı hatasında artan aralıkla yeniden denenir; kaynakta olmayan veri için denenmez
+        if (!(e instanceof NoCandles) && !/HTTP 404|veri yok/.test(text)) {
+          again(wait)
+          wait = Math.min(wait * 2, 60_000)
+        }
+        if (painted) return
         // Önceki sembolün mumları ekranda kalmasın
         raw.current = []
         c.applyNewData([])
-        setFailure(e instanceof Error ? e.message : String(e))
+        setFailure(text)
         setStatus('error')
       })
+    setSavedAt(null)
+    void recall(key).then((hit) => {
+      if (!alive || painted || !hit) return
+      paint(hit.list)
+      setSavedAt(hit.at)
+    })
+    void load()
+    const wake = () => {
+      if (document.hidden || !retry) return
+      clearTimeout(retry)
+      retry = undefined
+      wait = RETRY_MS
+      void load()
+    }
+    window.addEventListener('online', wake)
+    document.addEventListener('visibilitychange', wake)
     return () => {
       alive = false
+      clearTimeout(retry)
+      window.removeEventListener('online', wake)
+      document.removeEventListener('visibilitychange', wake)
       unsub()
     }
   }, [symbol, tf, ccy, index, attempt])
@@ -784,7 +883,8 @@ export default function ChartPane({ index, multi }: { index: number; multi?: boo
             onClick={(e) => (e.stopPropagation(), useApp.getState().toggleCompare(s))}>● {displayName(s)}</button>
         ))}
         {note && <span className="truncate text-yellow-300 max-w-[30%]" title={note}>📝 {note}</span>}
-        {delayed && <span className="text-yellow-500 whitespace-nowrap" title="Proxy tanımlı değil: veriler periyodik anlık görüntüden gelir">⏱ gecikmeli · {new Date(snapshotAt).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}</span>}
+        {savedAt !== null && Date.now() - savedAt > 60_000 && <span className="text-mute whitespace-nowrap" title="Canlı veri bekleniyor; cihazdaki son kayıt gösteriliyor">⟳ {new Date(savedAt).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>}
+        {delayed && savedAt === null && <span className="text-yellow-500 whitespace-nowrap" title="Proxy tanımlı değil: veriler periyodik anlık görüntüden gelir">⏱ gecikmeli · {new Date(snapshotAt).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}</span>}
         {converted && lastClose !== undefined && <span className="ml-auto whitespace-nowrap tabular-nums">{fmt(lastClose, precisionOf(lastClose))} {shownCcy}</span>}
         {quote && !converted && (
           <span className={`ml-auto whitespace-nowrap ${quote.change >= 0 ? 'text-up' : 'text-down'}`} style={{ color: quote.change >= 0 ? look.up : look.down }}>

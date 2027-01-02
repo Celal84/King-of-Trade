@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeftRight, BellPlus, ChevronDown, ChevronRight, ChevronUp, Flag, Info, LineChart, ListPlus, MoreVertical, Pencil, Plus, Star, Trash2, type LucideIcon } from 'lucide-react'
 import { INDEX_LIST, INDEX_MEMBERS, SYMBOLS, displayName, getSymbol, isIndex } from '../data/symbols'
-import { SECTION, isSection, useApp, useFavorites, useListEntries } from '../store/app'
+import { SECTION, isSection, useApp, usePick, useFavorites, useListEntries } from '../store/app'
 import SymbolSearch from './SymbolSearch'
 import SymbolDetail from './SymbolDetail'
 import Stories from './Stories'
@@ -15,10 +15,53 @@ const HOLD_MS = 500
 // Dokunmatik ekranda tarayıcının sürükle-bırak hareketi basılı tutma menüsüyle çakışır; sürükleme yalnızca farede açık
 const MOUSE = window.matchMedia('(hover: hover)').matches
 
+interface RowEvents {
+  press: (e: React.PointerEvent, symbol: string, index: number) => void
+  slide: (e: React.PointerEvent, symbol: string) => void
+  release: () => void
+  menu: (symbol: string, index: number, x: number, y: number) => void
+  click: (symbol: string) => void
+  trade: (symbol: string) => void
+  alarm: (symbol: string) => void
+  remove: (symbol: string, index: number) => void
+  drag: (index: number) => void
+  drop: (index: number) => void
+}
+
+/** Liste satırı: yalnızca kendi fiyatına abonedir; ekran dışındaki satırların yerleşimi ve çizimi tarayıcıda atlanır. */
+const Row = memo(function Row({ symbol, index, current, flag, open, draggable, on }: { symbol: string; index: number; current: boolean; flag?: string; open: boolean; draggable: boolean; on: RowEvents }) {
+  const q = useApp((st) => st.prices[symbol])
+  const abs = q ? q.price - q.price / (1 + q.change / 100) : undefined
+  const tone = (q?.change ?? 0) >= 0 ? 'text-up' : 'text-down'
+  const dnd = draggable ? { draggable: true, onDragStart: () => on.drag(index), onDragOver: (e: React.DragEvent) => e.preventDefault(), onDrop: () => on.drop(index) } : {}
+  return (
+    <li {...dnd} title={getSymbol(symbol).name} className="relative overflow-hidden border-b border-line/40" style={{ touchAction: 'pan-y', WebkitTouchCallout: 'none', contentVisibility: 'auto', containIntrinsicSize: 'auto 41px' }}
+      onPointerDown={(e) => on.press(e, symbol, index)} onPointerMove={(e) => on.slide(e, symbol)} onPointerUp={on.release} onPointerCancel={on.release} onPointerLeave={on.release}
+      onContextMenu={(e) => (e.preventDefault(), on.menu(symbol, index, e.clientX, e.clientY))} onClick={() => on.click(symbol)}>
+      <div className={`group flex items-center gap-2 pl-1 pr-2 h-10 cursor-pointer transition-transform hover:bg-line/50 ${current ? 'bg-line/60' : ''} ${open ? '-translate-x-[132px]' : ''}`}>
+        <span className="w-1 h-4 rounded" style={{ background: flag ?? 'transparent' }} />
+        <span className="flex-1 min-w-0 truncate text-[13px] font-semibold">{displayName(symbol)}</span>
+        <Tick value={q?.price} className="w-20 text-right text-xs tabular-nums">{fmt(q?.price)}</Tick>
+        <span className={`w-14 text-right text-[11px] tabular-nums ${tone}`}>{abs !== undefined ? `${abs >= 0 ? '+' : ''}${fmt(abs, 2)}` : ''}</span>
+        <span className={`w-16 text-right text-xs tabular-nums ${tone}`}>{q ? `${q.change >= 0 ? '+' : ''}${fmt(q.change, 2)}%` : ''}</span>
+        <button className="w-4 text-mute [@media(hover:none)]:hidden opacity-0 group-hover:opacity-100" aria-label={`${displayName(symbol)} menüsü`}
+          onClick={(e) => (e.stopPropagation(), on.menu(symbol, index, e.clientX, e.clientY))}><MoreVertical size={13} /></button>
+      </div>
+      {open && (
+        <div className="absolute inset-y-0 right-0 w-[132px] flex items-center justify-around bg-bg" onClick={(e) => e.stopPropagation()}>
+          <button className="w-7 h-7 rounded-full bg-acc text-white flex items-center justify-center" aria-label="İşlem" onClick={() => on.trade(symbol)}><ArrowLeftRight size={14} /></button>
+          <button className="w-7 h-7 rounded-full bg-[#ff9800] text-white flex items-center justify-center" aria-label="Alarm ekle" onClick={() => on.alarm(symbol)}><BellPlus size={14} /></button>
+          <button className="w-7 h-7 rounded-full bg-down text-white flex items-center justify-center" aria-label="Kaldır" onClick={() => on.remove(symbol, index)}><Trash2 size={14} /></button>
+        </div>
+      )}
+    </li>
+  )
+})
+
 export default function Watchlist({ onPick }: { onPick?: () => void }) {
   const [tab, setTab] = useState<Category | 'FAV'>('FAV')
   const [group, setGroup] = useState('XU030')
-  const { prices, panes, active, lists, listIdx, setSymbol, toggleFavorite, addList, renameList, removeList, addSection, renameSection, removeEntry, moveEntry, flags, setFlag, set } = useApp()
+  const { panes, active, lists, listIdx, setSymbol, toggleFavorite, addList, renameList, removeList, addSection, renameSection, removeEntry, moveEntry, flags, setFlag, set } = usePick('panes', 'active', 'lists', 'listIdx', 'setSymbol', 'toggleFavorite', 'addList', 'renameList', 'removeList', 'addSection', 'renameSection', 'removeEntry', 'moveEntry', 'flags', 'setFlag', 'set')
   const favorites = useFavorites()
   const entries = useListEntries()
   const [adding, setAdding] = useState(false)
@@ -56,6 +99,25 @@ export default function Watchlist({ onPick }: { onPick?: () => void }) {
   const item = (I: LucideIcon, label: string, fn: () => void, cls = '') => (
     <li><button className={`flex items-center gap-2 w-full px-3 py-1.5 hover:bg-line text-left ${cls}`} onClick={() => (fn(), setMenu(null))}><I size={14} /> {label}</button></li>
   )
+  // Satırlar yalnızca kendi fiyatı değişince çizilsin diye işleyiciler sabit bir nesneyle geçer
+  const latest = useRef<RowEvents>(null!)
+  latest.current = {
+    press, slide, release,
+    menu: (symbol, index, x, y) => setMenu({ symbol, index, x, y }),
+    click: (symbol) => {
+      if (skipClick.current) return void (skipClick.current = false)
+      if (swiped === symbol) return setSwiped(null)
+      setSymbol(symbol)
+      setDetail(symbol)
+      onPick?.()
+    },
+    trade: (symbol) => (set({ txForm: { symbol } }), setSwiped(null)),
+    alarm: (symbol) => (set({ alertSymbol: symbol }), setSwiped(null)),
+    remove: (symbol, index) => ((fav ? removeEntry(index) : favorites.includes(symbol) && toggleFavorite(symbol)), setSwiped(null)),
+    drag: setDrag,
+    drop: (index) => (drag !== null && drag !== index && moveEntry(drag, index), setDrag(null)),
+  }
+  const on = useMemo(() => new Proxy({} as RowEvents, { get: (_, k) => (...a: unknown[]) => (latest.current[k as keyof RowEvents] as (...x: unknown[]) => void)(...a) }), [])
   const list = useMemo(() => {
     if (tab === 'FAV') return favorites.map(getSymbol)
     if (tab !== 'BIST') return SYMBOLS.filter((s) => s.category === tab)
@@ -132,40 +194,7 @@ export default function Watchlist({ onPick }: { onPick?: () => void }) {
               </li>
             )
           }
-          const s = getSymbol(entry)
-          const q = prices[s.symbol]
-          const abs = q ? q.price - q.price / (1 + q.change / 100) : undefined
-          const tone = (q?.change ?? 0) >= 0 ? 'text-up' : 'text-down'
-          const open = swiped === s.symbol
-          return (
-            <li key={s.symbol} {...dnd} title={s.name} className="relative overflow-hidden border-b border-line/40" style={{ touchAction: 'pan-y', WebkitTouchCallout: 'none' }}
-              onPointerDown={(e) => press(e, s.symbol, index)} onPointerMove={(e) => slide(e, s.symbol)} onPointerUp={release} onPointerCancel={release} onPointerLeave={release}
-              onContextMenu={(e) => (e.preventDefault(), setMenu({ symbol: s.symbol, index, x: e.clientX, y: e.clientY }))}
-              onClick={() => {
-                if (skipClick.current) return void (skipClick.current = false)
-                if (open) return setSwiped(null)
-                setSymbol(s.symbol)
-                setDetail(s.symbol)
-                onPick?.()
-              }}>
-              <div className={`group flex items-center gap-2 pl-1 pr-2 h-10 cursor-pointer transition-transform hover:bg-line/50 ${panes[active] === s.symbol ? 'bg-line/60' : ''} ${open ? '-translate-x-[132px]' : ''}`}>
-                <span className="w-1 h-4 rounded" style={{ background: flags[s.symbol] ?? 'transparent' }} />
-                <span className="flex-1 min-w-0 truncate text-[13px] font-semibold">{displayName(s.symbol)}</span>
-                <Tick value={q?.price} className="w-20 text-right text-xs tabular-nums">{fmt(q?.price)}</Tick>
-                <span className={`w-14 text-right text-[11px] tabular-nums ${tone}`}>{abs !== undefined ? `${abs >= 0 ? '+' : ''}${fmt(abs, 2)}` : ''}</span>
-                <span className={`w-16 text-right text-xs tabular-nums ${tone}`}>{q ? `${q.change >= 0 ? '+' : ''}${fmt(q.change, 2)}%` : ''}</span>
-                <button className="w-4 text-mute [@media(hover:none)]:hidden opacity-0 group-hover:opacity-100" aria-label={`${displayName(s.symbol)} menüsü`}
-                  onClick={(e) => (e.stopPropagation(), setMenu({ symbol: s.symbol, index, x: e.clientX, y: e.clientY }))}><MoreVertical size={13} /></button>
-              </div>
-              {open && (
-                <div className="absolute inset-y-0 right-0 w-[132px] flex items-center justify-around bg-bg" onClick={(e) => e.stopPropagation()}>
-                  <button className="w-7 h-7 rounded-full bg-acc text-white flex items-center justify-center" aria-label="İşlem" onClick={() => (set({ txForm: { symbol: s.symbol } }), setSwiped(null))}><ArrowLeftRight size={14} /></button>
-                  <button className="w-7 h-7 rounded-full bg-[#ff9800] text-white flex items-center justify-center" aria-label="Alarm ekle" onClick={() => (set({ alertSymbol: s.symbol }), setSwiped(null))}><BellPlus size={14} /></button>
-                  <button className="w-7 h-7 rounded-full bg-down text-white flex items-center justify-center" aria-label="Kaldır" onClick={() => ((fav ? removeEntry(index) : favorites.includes(s.symbol) && toggleFavorite(s.symbol)), setSwiped(null))}><Trash2 size={14} /></button>
-                </div>
-              )}
-            </li>
-          )
+          return <Row key={entry} symbol={entry} index={index} current={panes[active] === entry} flag={flags[entry]} open={swiped === entry} draggable={fav && MOUSE} on={on} />
         })}
       </ul>
       {menu && (

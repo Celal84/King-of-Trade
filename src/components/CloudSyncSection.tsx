@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { useApp } from '../store/app'
+import { usePick } from '../store/app'
 import { cloudReady, syncCode } from '../lib/cloud'
 import { backup, restore } from '../lib/sync'
 
 export default function CloudSyncSection() {
-  const { settings, setSettings } = useApp()
+  const { settings, setSettings } = usePick('settings', 'setSettings')
   const [input, setInput] = useState('')
   const [msg, setMsg] = useState('')
   const run = (job: () => Promise<string>) => {

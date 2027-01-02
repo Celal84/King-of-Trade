@@ -38,16 +38,22 @@ export const dropEmpty = (symbol: string, interval: string, list: Candle[]): Can
     ? list.filter((c) => c.volume > 0 || c.high !== c.low || c.open !== c.close)
     : list
 
+/** Anlık görüntüden gelen (gecikmeli, daha kısa geçmişli) listeler; canlı veri gelince değiştirilir ve cihaza kaydedilmez. */
+const delayed = new WeakSet<Candle[]>()
+export const markDelayed = (l: Candle[], on = true) => (on && delayed.add(l), l)
+export const isDelayed = (l: Candle[]) => delayed.has(l)
+
 const STEP: Record<string, number> = { '1m': 60_000, '5m': 300_000, '15m': 900_000, '30m': 1_800_000, '60m': 3_600_000, '1wk': 604_800_000 }
 /** Kaynak, oluşmakta olan mumu dönem başıyla değil o anki saatle damgalayabilir: aynı döneme düşüyorsa önceki mumla birleşir,
  *  değilse dönem başına yuvarlanır. Yoksa her yoklamada grafiğe yeni bir sahte mum eklenir. */
-export function alignTip(list: Candle[], interval: string): Candle[] {
+export function alignTip(list: Candle[], interval: string, shift = 3 * 3_600_000): Candle[] {
   const [p, l] = [list[list.length - 2], list[list.length - 1]]
   if (!p || !l) return list
-  const month = (t: number) => new Date(t + 3 * 3_600_000).toISOString().slice(0, 7)
+  const month = (t: number) => new Date(t + shift).toISOString().slice(0, 7)
   const step = STEP[interval]
   const d = l.timestamp - p.timestamp
-  if (interval === '1mo' ? month(p.timestamp) === month(l.timestamp) : step && d < step * 0.9)
+  const day = (t: number) => new Date(t + shift).toISOString().slice(0, 10)
+  if (interval === '1mo' ? month(p.timestamp) === month(l.timestamp) : interval === '1d' ? day(p.timestamp) === day(l.timestamp) : step && d < step * 0.9)
     return [...list.slice(0, -2), { timestamp: p.timestamp, open: p.open, high: Math.max(p.high, l.high), low: Math.min(p.low, l.low), close: l.close, volume: Math.max(p.volume ?? 0, l.volume ?? 0) }]
   // Dakikalık dilimlerde dönem başı, önceki muma göre hesaplanır (BIST saatlikleri :30'da başlar)
   if (step && interval !== '1wk' && d % step) return [...list.slice(0, -1), { ...l, timestamp: p.timestamp + Math.floor(d / step) * step }]
@@ -59,6 +65,18 @@ export function mergeCandle(list: Candle[], c: Candle): Candle[] {
   if (!last || c.timestamp > last.timestamp) return [...list, c]
   if (c.timestamp === last.timestamp) return [...list.slice(0, -1), c]
   return list
+}
+
+/** Yoklamadan gelen son mumları listeye ekler. Arada boşluk kalıyorsa (uygulama uzun süre arka planda kalmışsa) `undefined`:
+ *  liste baştan yüklenmelidir. Kuyruğun ilk mumu eksik dönem olabilir, kullanılmaz. */
+export function mergeTail(list: Candle[], tail: Candle[]): { list: Candle[]; fresh: Candle[] } | undefined {
+  const last = list[list.length - 1]
+  const t = tail.length > 1 ? tail.slice(1) : tail
+  if (!last || !t.length || t[t.length - 1].timestamp < last.timestamp) return { list, fresh: [] }
+  const at = t.findIndex((c) => c.timestamp === last.timestamp)
+  if (at < 0 && tail[0].timestamp !== last.timestamp) return undefined
+  const fresh = at < 0 ? t : t.slice(at)
+  return { list: at < 0 ? [...list, ...fresh] : [...list.slice(0, -1), ...fresh], fresh }
 }
 
 export function rsi(closes: number[], period = 14): number | undefined {

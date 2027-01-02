@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Bell, CandlestickChart, FlaskConical, List, MoreHorizontal, PieChart, ScanSearch, Settings, TrendingUp, Wallet } from 'lucide-react'
 import { MenuRow } from './Menu'
-import { useApp, type PanelTab } from '../store/app'
+import { usePick, type PanelTab } from '../store/app'
 
 interface Props {
   drawer: boolean
@@ -12,7 +12,7 @@ interface Props {
 const MORE: PanelTab[] = ['fund', 'scan', 'test']
 
 export default function MobileNav({ drawer, setDrawer, onAlerts, onSettings }: Props) {
-  const { tab, set } = useApp()
+  const { tab, set } = usePick('tab', 'set')
   const [more, setMore] = useState(false)
   const open = (t: PanelTab) => {
     set({ tab: t })

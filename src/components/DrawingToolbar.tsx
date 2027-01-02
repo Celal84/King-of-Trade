@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Brush, History, Layers, Eye, EyeOff, GitFork, Magnet, MoreHorizontal, Redo2, Ruler, Shapes, Slash, Smile, Trash2, Type, Undo2, type LucideIcon } from 'lucide-react'
 import Menu, { MenuRow } from './Menu'
-import { useApp } from '../store/app'
+import { usePick } from '../store/app'
 import { paneApis } from '../lib/chartRegistry'
 
 const GROUPS: [string, LucideIcon, [string, string][]][] = [
@@ -24,7 +24,7 @@ const loadRecent = (): string[] => { try { return JSON.parse(localStorage.getIte
 const EMOJIS = ['🚀', '🎯', '⭐', '🔥', '💰', '👍', '👎', '⚠️', '❗', '❓', '🟢', '🔴', '⬆️', '⬇️', '🐂', '🐻']
 
 export default function DrawingToolbar() {
-  const { active, magnet, drawingsVisible, drawColor, drawSize, set } = useApp()
+  const { active, magnet, drawingsVisible, drawColor, drawSize, set } = usePick('active', 'magnet', 'drawingsVisible', 'drawColor', 'drawSize', 'set')
   const [open, setOpen] = useState<{ i: number; top: number } | null>(null)
   const [emoji, setEmoji] = useState<number | null>(null)
   const [recent, setRecent] = useState(loadRecent)

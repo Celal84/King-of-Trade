@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Play, Trash2 } from 'lucide-react'
-import { useApp } from '../store/app'
+import { usePick } from '../store/app'
 import PositionSizer from './PositionSizer'
 import { paneApis } from '../lib/chartRegistry'
 import { displayName } from '../data/symbols'
@@ -43,7 +43,7 @@ function RuleRow({ label, rule, onChange }: { label: string; rule: Rule; onChang
 }
 
 function Tester() {
-  const { panes, active, tf } = useApp()
+  const { panes, active, tf } = usePick('panes', 'active', 'tf')
   const [entry, setEntry] = useState(DEFAULT_ENTRY)
   const [exit, setExit] = useState<Rule | null>(null)
   const [fee, setFee] = useState(0.2)

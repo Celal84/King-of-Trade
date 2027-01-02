@@ -2,7 +2,7 @@ import { numText, parseNum } from '../lib/num'
 import { useEffect, useMemo, useState } from 'react'
 import { BellPlus, Wallet } from 'lucide-react'
 import { MarketRouter } from '../adapters/MarketRouter'
-import { useApp } from '../store/app'
+import { usePick } from '../store/app'
 import { useAlerts } from '../store/alerts'
 import { positionsOf, usePortfolio } from '../store/portfolio'
 import { displayName, getSymbol } from '../data/symbols'
@@ -15,7 +15,7 @@ const FUTURES: [string, number][] = [['Pay vadeli (100 pay)', 100], ['BIST 30 en
 
 /** Pozisyon büyüklüğü ve işlem planı: sermaye, risk ve stop'tan lot sayısı, hedefler ve portföy riski. */
 export default function PositionSizer() {
-  const { panes, active, prices, set } = useApp()
+  const { panes, active, prices, set } = usePick('panes', 'active', 'prices', 'set')
   const symbol = panes[active]
   const { txs, cash, limits } = usePortfolio()
   const addAlert = useAlerts((s) => s.add)

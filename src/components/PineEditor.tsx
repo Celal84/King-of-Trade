@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Play, Save, Trash2 } from 'lucide-react'
 import Modal from './Modal'
-import { useApp } from '../store/app'
+import { usePick } from '../store/app'
 import { SAMPLE, usePine, type PineValues } from '../store/pine'
 import { paneApis } from '../lib/chartRegistry'
 import { pineError, pineInputs, runPine, type PineInput } from '../lib/pine'
@@ -54,7 +54,7 @@ export function PineSettings({ name, onClose }: { name: string; onClose: () => v
 
 export default function PineEditor({ initial }: { initial?: string }) {
   const { scripts, draft, setDraft, save, remove } = usePine()
-  const { active, tf } = useApp()
+  const { active, tf } = usePick('active', 'tf')
   const start = draft ?? scripts.find((s) => s.name === initial) ?? scripts[0] ?? SAMPLE
   const [name, setName] = useState(start.name)
   const [code, setCode] = useState(start.code)

@@ -1,6 +1,6 @@
 import { BarChart3, Bell, Columns2, Columns3, Crown, GitCompareArrows, Grid3x3, History, LayoutGrid, List, Maximize, MoreHorizontal, PencilRuler, RefreshCw, Save, Search, Settings, Square, SwatchBook } from 'lucide-react'
 import pkg from '../../package.json'
-import { useApp } from '../store/app'
+import { usePick } from '../store/app'
 import { useReplay } from '../store/replay'
 import { displayName } from '../data/symbols'
 import { useUpdate } from '../hooks/useUpdate'
@@ -25,7 +25,7 @@ interface Props {
 
 /** Üst çubuk: yalnızca sık kullanılanlar görünür; kalan her şey ⋯ menüsündedir. */
 export default function TopBar({ mobile, onSearch, onIndicators, onCompare, onAlerts, onSettings, onList }: Props) {
-  const { panes, active, tf, candleKind, ccy, layout, compare, templates, tools, saveTemplate, applyTemplate, set } = useApp()
+  const { panes, active, tf, candleKind, ccy, layout, compare, templates, tools, saveTemplate, applyTemplate, set } = usePick('panes', 'active', 'tf', 'candleKind', 'ccy', 'layout', 'compare', 'templates', 'tools', 'saveTemplate', 'applyTemplate', 'set')
   const update = useUpdate()
   const replay = useReplay()
   const toggleReplay = () =>

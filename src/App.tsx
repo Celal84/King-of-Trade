@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
+import { lazyPart, preloadParts } from './lib/lazy'
 import TopBar from './components/TopBar'
 import DrawingToolbar from './components/DrawingToolbar'
 import ChartGrid from './components/ChartGrid'
@@ -7,22 +8,23 @@ import ReplayBar from './components/ReplayBar'
 import BottomBar from './components/BottomBar'
 import MobileNav from './components/MobileNav'
 import SymbolSearch from './components/SymbolSearch'
-import IndicatorMenu from './components/IndicatorMenu'
-import IndicatorSettings from './components/IndicatorSettings'
 import { useApp } from './store/app'
-import AlertsPanel from './components/AlertsPanel'
-import SettingsModal from './components/SettingsModal'
 import { useIsLandscapePhone, useIsMobile } from './hooks/useIsMobile'
 import { usePriceFeed } from './hooks/usePriceFeed'
 import { useAlertEngine } from './hooks/useAlertEngine'
 import { useReplay } from './store/replay'
 import { useCloudSync } from './lib/sync'
-import { PineSettings } from './components/PineEditor'
 import { PINE_PREFIX } from './lib/pine'
-import TxForm from './components/TxForm'
 import { usePortfolio } from './store/portfolio'
 import { useAlerts } from './store/alerts'
 import { isKnown } from './data/symbols'
+
+const IndicatorMenu = lazyPart(() => import('./components/IndicatorMenu'))
+const IndicatorSettings = lazyPart(() => import('./components/IndicatorSettings'))
+const AlertsPanel = lazyPart(() => import('./components/AlertsPanel'))
+const SettingsModal = lazyPart(() => import('./components/SettingsModal'))
+const TxForm = lazyPart(() => import('./components/TxForm'))
+const PineSettings = lazyPart(() => import('./components/PineEditor').then((m) => ({ default: m.PineSettings })))
 
 type ModalKind = 'search' | 'compare' | 'indicators' | 'alerts' | 'settings' | null
 
@@ -41,6 +43,7 @@ export default function App() {
   usePriceFeed()
   useAlertEngine()
   useCloudSync()
+  useEffect(preloadParts, [])
   // Kripto kaldırıldı: eski kayıtlardaki tanınmayan semboller portföy ve alarmlardan bir kez ayıklanır
   useEffect(() => {
     const [pf, al] = [usePortfolio.getState(), useAlerts.getState()]
@@ -82,6 +85,7 @@ export default function App() {
       {mobile && !landscape && <MobileNav drawer={drawer} setDrawer={setDrawer} onAlerts={() => setModal('alerts')} onSettings={() => setModal('settings')} />}
       {modal === 'search' && <SymbolSearch onClose={close} />}
       {modal === 'compare' && <SymbolSearch onClose={close} compareMode />}
+      <Suspense fallback={null}>
       {modal === 'indicators' && <IndicatorMenu onClose={close} />}
       {editIndicator && (editIndicator.startsWith(PINE_PREFIX)
         ? <PineSettings name={editIndicator.slice(PINE_PREFIX.length)} onClose={() => useApp.getState().set({ editIndicator: null })} />
@@ -89,6 +93,7 @@ export default function App() {
       {(modal === 'alerts' || alertSymbol) && <AlertsPanel key={alertSymbol ?? 'list'} symbol={alertSymbol ?? undefined} onClose={() => (close(), useApp.getState().set({ alertSymbol: null }))} />}
       {modal === 'settings' && <SettingsModal onClose={close} />}
       {txForm && <TxForm draft={txForm} onClose={() => useApp.getState().set({ txForm: null })} />}
+      </Suspense>
     </div>
   )
 }

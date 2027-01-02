@@ -6,7 +6,7 @@ import Journal from './Journal'
 import Performance from './Performance'
 import Today from './Today'
 import Tick from './Tick'
-import { useApp } from '../store/app'
+import { usePick } from '../store/app'
 import { positionsOf, usePortfolio } from '../store/portfolio'
 import { displayName, getSymbol } from '../data/symbols'
 import { fmt } from '../lib/candles'
@@ -21,7 +21,7 @@ const when = (t: number) => new Date(t).toLocaleString('tr-TR', { dateStyle: 'sh
 
 function Holdings({ onPick }: { onPick?: () => void }) {
   const { txs, divs, removeDiv, cash, limits, remove, removeSymbol, setCash, setLimits } = usePortfolio()
-  const { prices, setSymbol, set } = useApp()
+  const { prices, setSymbol, set } = usePick('prices', 'setSymbol', 'set')
   const [open, setOpen] = useState<string | null>(null)
   const [hide, setHide] = useState(false)
   const usd = prices['USDTRY=X']?.price ?? 0

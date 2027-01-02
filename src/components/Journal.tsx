@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { dividendWatch, type DivWatch } from '../lib/dividendWatch'
 import { LineChart, Pencil } from 'lucide-react'
-import { useApp } from '../store/app'
+import { usePick } from '../store/app'
 import { usePortfolio } from '../store/portfolio'
 import { equityOf, openRows } from '../lib/heat'
 import { displayName } from '../data/symbols'
@@ -12,7 +12,7 @@ const day = (t: number) => new Date(t).toLocaleDateString('tr-TR')
 /** İşlem günlüğü: açık pozisyonların tezi, stop/hedefi, R katı ve toplam açık risk; disiplin kuralları buradan ayarlanır. */
 export default function Journal({ onPick }: { onPick?: () => void }) {
   const { txs, cash, rules, setRules } = usePortfolio()
-  const { prices, set, setSymbol } = useApp()
+  const { prices, set, setSymbol } = usePick('prices', 'set', 'setSymbol')
   const rows = useMemo(() => openRows(txs, prices), [txs, prices])
   const equity = equityOf(rows, cash)
   const heat = equity > 0 ? (rows.reduce((a, r) => a + r.risk, 0) / equity) * 100 : 0
