@@ -1,6 +1,7 @@
 import type { Candle, Quote, Timeframe } from '../types'
 import { SYNTHETIC, type SyntheticDef } from '../data/symbols'
 import { YahooAdapter } from './YahooAdapter'
+import { isDelayed, markDelayed } from '../lib/candles'
 
 type Op = Pick<SyntheticDef, 'op' | 'k'>
 const apply = (d: Op, a: number, b: number) => (d.op === 'mul' ? (a * b) / d.k : a / b / d.k)
@@ -18,7 +19,7 @@ export function combine(d: Op, as: Candle[], bs: Candle[]): Candle[] {
     const y = apply(d, a.low, d.op === 'mul' ? b.low : b.high)
     out.push({ timestamp: a.timestamp, open: o, close: c, high: Math.max(o, c, x, y), low: Math.min(o, c, x, y), volume: a.volume })
   }
-  return out
+  return markDelayed(out, isDelayed(as) || isDelayed(bs))
 }
 
 /** Sentetik sembollerin dayandığı Yahoo sembolleri. */
@@ -41,6 +42,12 @@ export const SyntheticAdapter = {
   async getCandles(symbol: string, tf: Timeframe): Promise<Candle[]> {
     const d = SYNTHETIC[symbol]
     const [as, bs] = await Promise.all([YahooAdapter.getCandles(d.a, tf), YahooAdapter.getCandles(d.b, tf)])
+    return combine(d, as, bs)
+  },
+
+  async getTail(symbol: string, tf: Timeframe): Promise<Candle[]> {
+    const d = SYNTHETIC[symbol]
+    const [as, bs] = await Promise.all([YahooAdapter.getTail(d.a, tf), YahooAdapter.getTail(d.b, tf)])
     return combine(d, as, bs)
   },
 

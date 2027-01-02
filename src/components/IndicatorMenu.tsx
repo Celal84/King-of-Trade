@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { getSupportedIndicators } from 'klinecharts'
 import { Check, Settings2, X } from 'lucide-react'
 import Modal from './Modal'
-import { useApp } from '../store/app'
+import { usePick } from '../store/app'
 import { COMPARE_SLOTS, MAIN_PANE_INDICATORS } from '../lib/klineSetup'
 import { INDICATOR_LABELS } from '../lib/indicators'
 import { usePine } from '../store/pine'
@@ -10,7 +10,7 @@ import PineEditor from './PineEditor'
 
 const POPULAR = ['MA', 'EMA', 'BOLL', 'VWAP', 'SUPERTREND', 'ICHIMOKU', 'PIVOT', 'VPVR', 'VOL', 'MACD', 'RSI', 'STOCHRSI', 'CMF', 'MFI', 'ATR', 'SAR', 'DONCHIAN', 'KELTNER', 'HMA', 'KDJ', 'CCI', 'OBV']
 export default function IndicatorMenu({ onClose }: { onClose: () => void }) {
-  const { indicators, toggleIndicator, templates, saveTemplate, applyTemplate, removeTemplate, set } = useApp()
+  const { indicators, toggleIndicator, templates, saveTemplate, applyTemplate, removeTemplate, set } = usePick('indicators', 'toggleIndicator', 'templates', 'saveTemplate', 'applyTemplate', 'removeTemplate', 'set')
   const [tab, setTab] = useState<'list' | 'pine'>('list')
   const [pineName, setPineName] = useState<string>()
   const pine = usePine()

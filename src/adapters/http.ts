@@ -14,8 +14,8 @@ const PUBLIC: Proxy[] = [
 ]
 const TTL = 60_000
 const TIMEOUT = 8_000
+const MAX_CACHE = 120
 const cache = new Map<string, { t: number; p: Promise<unknown> }>()
-let preferred = 0
 
 const DEFAULT_PROXY: string = import.meta.env.VITE_PROXY_URL || ''
 
@@ -39,38 +39,60 @@ export async function getJson(url: string, timeout = TIMEOUT): Promise<unknown> 
 
 const markProxy = (down: boolean) => useApp.getState().proxyDown !== down && useApp.getState().set({ proxyDown: down })
 
-async function tryAll(url: string): Promise<unknown> {
-  const ps = proxies()
-  const own = !Capacitor.isNativePlatform() && !!workerUrl()
-  let err: unknown
-  for (let n = 0; n < ps.length; n++) {
-    const i = own ? n : (n + preferred) % ps.length
-    try {
-      const body = await getJson(ps[i].wrap(url))
-      const j = ps[i].unwrap ? ps[i].unwrap!(body) : body
-      if (own) markProxy(i !== 0)
-      else preferred = i
-      return j
-    } catch (e) {
-      // Kendi sunucumuz "böyle bir veri yok" diyorsa sunucu çalışıyordur: uyarı gösterilmez, yedek vekiller denenmez
-      if (own && i === 0 && e instanceof Error && e.message === 'HTTP 404') {
-        markProxy(false)
-        throw e
-      }
-      err = e
-      if (own && i === 0) markProxy(true)
-    }
-  }
-  throw err instanceof Error ? err : new Error('Proxy hatası')
+// Kendi sunucumuz yanıt vermediyse kısa süre yeniden denenmez; her istek ayrı ayrı zaman aşımını beklemez
+const DOWN_MS = 10_000
+// Ağ hatası 2, kaynağın hata yanıtı 1 puan; başarılı yanıt sıfırlar. Tek bir yavaş veya hatalı istek sunucuyu kapatmaz
+const TRIP = 4
+let downUntil = 0
+let strikes = 0
+const viaProxy = async (p: Proxy, url: string) => {
+  const body = await getJson(p.wrap(url))
+  return p.unwrap ? p.unwrap(body) : body
 }
+
+/** Yalnızca kendi sunucumuz (Android'de doğrudan kaynak). Hata alınırsa çağıran önce anlık görüntüyü dener. */
+async function viaOwn(url: string): Promise<unknown> {
+  if (Date.now() < downUntil) throw new Error('Sunucu yanıt vermiyor')
+  try {
+    const j = await viaProxy(proxies()[0], url)
+    strikes = 0
+    markProxy(false)
+    return j
+  } catch (e) {
+    // "Böyle bir veri yok" yanıtı sunucunun çalıştığını gösterir
+    const status = e instanceof Error && /^HTTP \d/.test(e.message)
+    if (status && (e as Error).message === 'HTTP 404') {
+      strikes = 0
+      markProxy(false)
+    } else if (navigator.onLine !== false && (strikes += status ? 1 : 2) >= TRIP) {
+      // Süre dolunca tek bir deneme yapılır; o da düşerse yeniden kapanır
+      strikes = TRIP - 1
+      downUntil = Date.now() + DOWN_MS
+      markProxy(!Capacitor.isNativePlatform())
+    }
+    throw e
+  }
+}
+
+/** Genel yedek vekiller aynı anda denenir, ilk yanıt kullanılır. */
+const viaPublic = (url: string): Promise<unknown> =>
+  Capacitor.isNativePlatform() ? Promise.reject(new Error('Veri alınamadı')) : Promise.any(PUBLIC.map((p) => viaProxy(p, url))).catch(() => Promise.reject(new Error('Veri kaynağına ulaşılamadı')))
+
+const tryAll = (url: string): Promise<unknown> =>
+  !hasLiveSource() ? viaPublic(url) : viaOwn(url).catch((e: unknown) => (e instanceof Error && e.message === 'HTTP 404' ? Promise.reject(e) : viaPublic(url)))
 
 export function cached<T>(key: string, ttl: number, load: () => Promise<T>): Promise<T> {
   const hit = cache.get(key)
   if (hit && Date.now() - hit.t < ttl) return hit.p as Promise<T>
   const p = load()
+  cache.delete(key)
   cache.set(key, { t: Date.now(), p })
-  p.catch(() => cache.delete(key))
+  // Gezilen her sembolün yanıtı bellekte birikmesin: en eski kayıtlar atılır
+  if (cache.size > MAX_CACHE) cache.delete(cache.keys().next().value!)
+  p.catch(() => cache.get(key)?.p === p && cache.delete(key))
   return p
 }
 
-export const proxiedJson = <T>(url: string, ttl = TTL): Promise<T> => cached(url, ttl, () => tryAll(url) as Promise<T>)
+export type Via = 'all' | 'own' | 'public'
+export const proxiedJson = <T>(url: string, ttl = TTL, via: Via = 'all'): Promise<T> =>
+  cached(via === 'all' ? url : `${via}:${url}`, ttl, () => (via === 'own' ? viaOwn(url) : via === 'public' ? viaPublic(url) : tryAll(url)) as Promise<T>)

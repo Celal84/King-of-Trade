@@ -1,5 +1,5 @@
 import { Plus, Save, Trash2, X } from 'lucide-react'
-import { useApp, type ScanOp, type ScanRule } from '../store/app'
+import { usePick, type ScanOp, type ScanRule } from '../store/app'
 
 type Fmt = 'pct' | 'big' | 'num'
 export const METRICS: [string, string, Fmt][] = [
@@ -22,7 +22,7 @@ export function passes(cols: string[], row: (number | null)[], rules: ScanRule[]
 }
 
 export default function ScreenerFilters({ rules, onChange }: { rules: ScanRule[]; onChange: (r: ScanRule[]) => void }) {
-  const { scans, saveScan, removeScan } = useApp()
+  const { scans, saveScan, removeScan } = usePick('scans', 'saveScan', 'removeScan')
   const edit = (i: number, p: Partial<ScanRule>) => onChange(rules.map((r, j) => (j === i ? { ...r, ...p } : r)))
   const save = () => {
     const name = prompt('Filtre adı')?.trim()

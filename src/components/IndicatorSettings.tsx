@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { Minus, Plus } from 'lucide-react'
 import Modal from './Modal'
-import { useApp, type IndicatorConfig } from '../store/app'
+import { usePick, type IndicatorConfig } from '../store/app'
 import { paneApis } from '../lib/chartRegistry'
 import { INDICATOR_LABELS, LINE_PALETTE, MULTI_PARAM, PARAM_HINTS, PARAM_SPECS, normalizeParams, paramLabel } from '../lib/indicators'
 import { PIVOT_COLOR, PIVOT_LEVELS, type PivotLevel } from '../lib/pivot'
@@ -11,7 +11,7 @@ type Tab = 'in' | 'style' | 'vis'
 const TABS: [Tab, string][] = [['in', 'Girdiler'], ['style', 'Stil'], ['vis', 'Görünürlük']]
 
 export default function IndicatorSettings({ name, onClose }: { name: string; onClose: () => void }) {
-  const { active, indicatorConfig, setIndicatorConfig, toggleIndicator } = useApp()
+  const { active, indicatorConfig, setIndicatorConfig, toggleIndicator } = usePick('active', 'indicatorConfig', 'setIndicatorConfig', 'toggleIndicator')
   const cfg = indicatorConfig[name] ?? {}
   const original = useRef<IndicatorConfig>(cfg)
   // Varsayılan parametreler pencere açıldığında, ayar uygulanmadan önceki değerlerdir

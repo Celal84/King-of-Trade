@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import CorpEvents from './CorpEvents'
 import Stories from './Stories'
-import { isSection, useApp } from '../store/app'
+import { isSection, usePick } from '../store/app'
 import { usePortfolio } from '../store/portfolio'
 import { useAlerts } from '../store/alerts'
 import { alertText } from '../lib/alertEval'
@@ -21,7 +21,7 @@ interface Note { symbol: string; text: string; level: 0 | 1 | 2 }
 /** Güne tek bakış: bugünkü kâr/zarar, ilgilenilmesi gereken pozisyonlar, yaklaşan tarihler ve çalan alarmlar. */
 export default function Today({ onPick }: { onPick?: () => void }) {
   const { txs, cash, limits } = usePortfolio()
-  const { prices, lists, setSymbol } = useApp()
+  const { prices, lists, setSymbol } = usePick('prices', 'lists', 'setSymbol')
   const alerts = useAlerts((s) => s.alerts)
   const [cal, setCal] = useState<CalendarRow[] | null>(null)
   useEffect(() => {
